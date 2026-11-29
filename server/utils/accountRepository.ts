@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import {and, asc, count, desc, eq, gt, isNull, lt, ne, sql} from 'drizzle-orm'
 import {createError} from 'h3'
-import {accountSessions, aiGatewayLog, organizations, systemPrompt, users} from '../db/schema'
+import {accountSessions, aiGatewayLog, mcpApiTokens, organizations, systemPrompt, users} from '../db/schema'
 import {getDatabase} from './lib/db'
 import {credentialsMatch} from './authSession'
 import {hashPassword, verifyPassword} from './passwords'
@@ -147,7 +147,10 @@ export function createAccountRepository(db: Database = getDatabase()) {
                 ...(revoke ? {authVersion: sql`${users.authVersion} + 1`} : {}),
                 updatedAt: sql`CURRENT_TIMESTAMP`,
             }).where(eq(users.id, target.id)).returning()
-            if (revoke) await tx.delete(accountSessions).where(eq(accountSessions.userId, target.id))
+            if (revoke) {
+                await tx.delete(accountSessions).where(eq(accountSessions.userId, target.id))
+                await tx.update(mcpApiTokens).set({revokedAt: sql`CURRENT_TIMESTAMP`}).where(and(eq(mcpApiTokens.userId, target.id), isNull(mcpApiTokens.revokedAt)))
+            }
             if (!updated) return missingUser()
             return publicUser(updated)
         })
@@ -161,6 +164,7 @@ export function createAccountRepository(db: Database = getDatabase()) {
             const [updated] = await tx.update(users).set({passwordHash, authVersion: sql`${users.authVersion} + 1`, updatedAt: sql`CURRENT_TIMESTAMP`}).where(and(eq(users.id, candidate.id), eq(users.passwordHash, candidate.passwordHash), isNull(users.disabledAt))).returning({id: users.id})
             if (!updated) return invalidCredentials()
             await tx.delete(accountSessions).where(eq(accountSessions.userId, candidate.id))
+            await tx.update(mcpApiTokens).set({revokedAt: sql`CURRENT_TIMESTAMP`}).where(and(eq(mcpApiTokens.userId, candidate.id), isNull(mcpApiTokens.revokedAt)))
         })
     }
 

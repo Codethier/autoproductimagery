@@ -1593,15 +1593,19 @@ test("oversized archives keep individual downloads and show the concrete archive
   assert.match(value.html, /200-picture or 256 MB archive limit/);
   assert.match(value.html, /Download original/);
 });
-test("resize and crop node properties render 9:16-first 1K–4K presets and apply exact dimensions", async () => {
+test("resize and crop node properties render uniform 9:16-first 1K–4K controls and apply exact dimensions", async () => {
   const resizeNode = createPipelineNode("resize", "resize", { x: 200, y: 120 });
   const def = { version: 1 as const, nodes: [resizeNode], edges: [] };
   const rendered = await render(properties, { node: resizeNode, definition: def, models: [] });
-  assert.match(rendered.html, /Resolution preset \(1K–4K\)/);
-  assert.match(rendered.html, /9:16/);
+  assert.match(rendered.html, /aria-label="Aspect ratio"/);
+  assert.match(rendered.html, /aria-label="Quality"[^>]*disabled|disabled[^>]*aria-label="Quality"/);
+  assert.match(rendered.html, /Not applicable \(local step\)/);
+  assert.match(rendered.html, /9:16 · 1K · 720 × 1280 px/);
   assert.match(rendered.html, /type="range"/);
-  assert.match(rendered.html, /4K/);
-  assert.match(rendered.html, /1024×1024/);
+  assert.match(rendered.html, /720×1280/);
+  assert.match(rendered.html, /1440×2560/);
+  assert.match(rendered.html, /1728×3072/);
+  assert.match(rendered.html, /2160×3840/);
   const portraitResize = createPipelineNode("resize", "resize-portrait", { x: 200, y: 120 });
   portraitResize.config.width = 2160;
   portraitResize.config.height = 3840;
@@ -1610,9 +1614,6 @@ test("resize and crop node properties render 9:16-first 1K–4K presets and appl
     definition: { version: 1 as const, nodes: [portraitResize], edges: [] },
     models: [],
   });
-  assert.match(renderedPortrait.html, /9:16 · 4K/);
-  assert.match(renderedPortrait.html, /720×1280/);
-  assert.match(renderedPortrait.html, /1440×2560/);
-  assert.match(renderedPortrait.html, /1728×3072/);
-  assert.match(renderedPortrait.html, /2160×3840/);
+  assert.match(renderedPortrait.html, /9:16 · 4K · 2160 × 3840 px/);
+  assert.match(renderedPortrait.html, /Advanced settings/);
 });

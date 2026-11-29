@@ -90,8 +90,50 @@ The OpenAI settings schema rejects transparent JPEG requests and the Gateway ada
 
 The Recraft exclusions describe the verified Gateway integration, not every capability of Recraft's own API or application. Do not silently discard product pictures to make a text-only call. Sources: [Prodia Schnell](https://vercel.com/ai-gateway/models/flux-fast-schnell), [Arrow generation and vectorization](https://vercel.com/ai-gateway/models/arrow-1.1), [Recraft V2/V3 on Gateway](https://vercel.com/changelog/recraft-image-models-now-on-ai-gateway), [Recraft V4 on Gateway](https://vercel.com/changelog/recraft-v4-on-ai-gateway), and [Recraft V4.1 Utility catalog](https://vercel.com/ai-gateway/models/recraft-v4.1-utility).
 
+## Uniform primary controls (`primaryControls`) and onboarding new models
+
+Every selectable image model profile in `schemas/image-generation.ts` (and every catalog definition in `schemas/catalog-image-models.ts`) MUST explicitly declare `primaryControls: ImageModelPrimaryControls` (defined in `schemas/image-resolution-presets.ts`). TypeScript rejects any profile missing this field.
+
+The UI renders one consistent primary control card (`app/components/generation-settings/ModelPrimaryControls.vue`) across Edit, Same-origin batch, People, and Pipelines (including local `Resize` and `Crop` nodes):
+
+1. **Aspect ratio dropdown** pre-filled with the 8 common ratios (`9:16` first, then `3:4`, `2:3`, `4:5`, `1:1`, `16:9`, `4:3`, `3:2`), model-specific extra ratios in a bottom group, optional `Model default`, and `Custom (WxH)` where supported. Ratios not accepted by the model are shown **disabled/greyed out** with an explicit `Not supported` label.
+2. **Quality dropdown** next to Aspect ratio, active with the model's exact documented quality levels or shown **disabled/greyed out** (`Not supported`) when the provider exposes no quality control.
+3. **1K–2K–3K–4K resolution bar** (plus `512` where documented, e.g. Gemini 3.1 Flash), with a stepped slider over supported tiers and clickable tier buttons showing exact pixel dimensions where mapped. Unsupported tiers are rendered **disabled/greyed out** and can never be selected or submitted.
+4. **Advanced settings drawer** (collapsed by default) hides secondary provider controls (sampling, safety, grounding, thinking, moderation, output compression, seed, watermark, end-user ID, etc.) while keeping them accessible and reactive.
+
+New-selection defaults in `createDefaultSettings()` / `createCatalogImageDefaults()` (and new Pipeline `resize` / `crop` / `expand` nodes in `createPipelineNode()`) default to **`9:16`** wherever the model supports `9:16`, while keeping `aspectRatio` and `size` optional in the Zod schemas so existing stored generations and saved pipelines replay verbatim.
+
+| Model family / ID | Aspect ratio (`9:16` default?) | 1K–4K tiers | Quality | Custom `WxH` |
+| --- | --- | --- | --- | --- |
+| `google/gemini-3.1-flash-image` | All 14 Gemini ratios (**9:16 default**) | `512`, `1K`, `2K`, `4K` (`3K` disabled) | Disabled | No |
+| `google/gemini-3-pro-image` | 10 standard Gemini ratios (**9:16 default**) | `1K`, `2K`, `4K` (`3K` disabled) | Disabled | No |
+| `google/gemini-3.1-flash-lite-image` | All 14 Gemini ratios (**9:16 default**) | Fixed `1K` (`2K–4K` disabled) | Disabled | No |
+| `google/gemini-2.5-flash-image` | 10 standard Gemini ratios (**9:16 default**) | Fixed `1K` (`2K–4K` disabled) | Disabled | No |
+| `openai/gpt-image-2.5-sunburst`, `2.5-flare` | 8 common presets + custom (**9:16 1K default**) | `1K`, `2K`, `3K`, `4K` (+ `Auto`) | `auto..max` | Yes |
+| `openai/gpt-image-2` | 8 common presets + custom (**9:16 1K default**) | `1K`, `2K`, `3K`, `4K` (+ `Auto`) | `auto..high` | Yes |
+| `openai/gpt-image-1.5`, `1`, `1-mini` | `2:3`, `1:1`, `3:2` fixed sizes (`9:16` disabled) | Fixed `1K` (`2K–4K` disabled) | `auto..high` | No |
+| `bfl/flux-2-*` (5 models) | `2:3`, `1:1`, `3:2` fixed sizes (`9:16` disabled) | `1K` (`2K` on `1:1` only; `3K–4K` disabled) | Disabled | No |
+| `bfl/flux-pro-1.1` | `1:1` + `1024×1440` / `1440×1024` (`9:16` disabled) | Fixed `1K` (`2K–4K` disabled) | Disabled | No |
+| `bfl/flux-kontext-pro`, `max`, `flux-pro-1.1-ultra` | 9 FLUX ratios (**9:16 default**) | Unsupported (all disabled) | Disabled | No |
+| `bfl/flux-pro-1.0-fill` | Unsupported (matches source + mask) | Unsupported (all disabled) | Disabled | No |
+| `bytedance/seedream-4.0` | Unsupported (model decides) | `1K`, `2K`, `4K` (`3K` disabled) | Disabled | No |
+| `bytedance/seedream-4.5` | Unsupported (model decides) | `2K`, `4K` (`1K`, `3K` disabled) | Disabled | No |
+| `bytedance/seedream-5.0-lite` | Unsupported (model decides) | `2K`, `3K`, `4K` (`1K` disabled) | Disabled | No |
+| `bytedance/seedream-5.0-pro` | Unsupported (model decides) | `1K`, `2K` (`3K`, `4K` disabled) | Disabled | No |
+| `meta/muse-image-1.0` | Unsupported (model decides) | Unsupported (all disabled) | Disabled | No |
+| `spacexai/grok-imagine-image` | 13 Grok ratios (**9:16 default**) | Unsupported (all disabled) | Disabled | No |
+| `spacexai/grok-imagine-image-2.0` | 13 Grok ratios (**9:16 default**) | `1K`, `2K` (`3K`, `4K` disabled) | Disabled | No |
+
+### Checklist when adding a new model manually
+
+1. Verify actual image-input editing, aspect ratios, resolution tiers / pixel limits, quality levels, and alpha-channel transparency against official provider docs and the live Gateway catalog.
+2. Add the exact ID, strict Zod settings schema, and `primaryControls` declaration to `schemas/catalog-image-models.ts` (or `schemas/image-generation.ts` for native families). Never infer capabilities from model names.
+3. Keep `aspectRatio` and `size` optional in the Zod schema so stored history replays verbatim, and set `9:16` in `createDefaultSettings()` / `createCatalogImageDefaults()` when the model supports `9:16`.
+4. Wire provider options in `server/utils/catalogImageOptions.ts` or `server/utils/useGateway.ts`, keep complex/secondary controls in the collapsed `Advanced settings` slot, and add guidance/i18n entries in `schemas/image-model-guidance.ts` and `i18n/locales/{en,hu}/models.json`.
+5. Update this catalog table and run `npm test`, `npx nuxi typecheck`, and `npm run build` — tests automatically cross-check every model's `primaryControls` against its strict Zod schema and SSR/interactive rendering.
+
 ## Next refresh
 
 “Add new models” means repeat this audit across the entire live catalog, update these decisions, and integrate each eligible missing model end to end. Profiles are in `schemas/image-generation.ts`; the additional native-provider schemas and controls are in `schemas/catalog-image-models.ts`. Use exact IDs and strict settings; never infer editing support from a model name or description. Do not enable a model with an unverified reference-image path. Routine verification uses mocked Gateway HTTP calls and never purchases generations.
 
-Every addition or refresh must also audit alpha-channel output, declare the explicit transparency capability, maintain the **Transparent** tags across selectors, and update capability/settings/UI regression coverage. Leave unverified or unavailable integration capabilities untagged until they are implemented and verified.
+Every addition or refresh must also audit alpha-channel output, declare the explicit transparency capability and `primaryControls` metadata, maintain the **Transparent** tags across selectors and the uniform Aspect Ratio / Quality / 1K–4K primary bar with disabled unsupported controls, and update capability/settings/UI regression coverage. Leave unverified or unavailable integration capabilities untagged or disabled until they are implemented and verified.

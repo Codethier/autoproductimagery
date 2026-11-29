@@ -166,6 +166,7 @@
       "cpuModel": "CPU-modell",
       "removalHelp": "$0 szolgáltatói költség. Egyszerre egy feldolgozás fut. A teljes BiRefNet lassabb, és több memóriát igényel.",
       "resolutionPreset": "Felbontás preset (1K–4K)",
+      "localQualityUnsupported": "Nem releváns (helyi lépés)",
       "customDimensions": "Egyéni",
       "width": "Szélesség (px)",
       "height": "Magasság (px)",

@@ -1,19 +1,47 @@
-import { isValidGptImage2Size } from './image-generation'
-
 export const RESOLUTION_TIERS = ['1K', '2K', '3K', '4K'] as const
 export type ResolutionTier = (typeof RESOLUTION_TIERS)[number]
 
+export const RESOLUTION_TIER_CODES = ['512', '1K', '2K', '3K', '4K'] as const
+export type ResolutionTierCode = (typeof RESOLUTION_TIER_CODES)[number]
+
 // 9:16 is first because vertical fashion product imagery is the primary workflow.
-export const RESOLUTION_PRESET_ASPECT_RATIOS = [
+export const COMMON_ASPECT_RATIOS = [
   '9:16',
   '3:4',
   '2:3',
   '4:5',
   '1:1',
   '16:9',
+  '4:3',
+  '3:2',
 ] as const
-export type ResolutionPresetAspectRatio = (typeof RESOLUTION_PRESET_ASPECT_RATIOS)[number]
+export type CommonAspectRatio = (typeof COMMON_ASPECT_RATIOS)[number]
+
+export const RESOLUTION_PRESET_ASPECT_RATIOS = COMMON_ASPECT_RATIOS
+export type ResolutionPresetAspectRatio = CommonAspectRatio
 export const DEFAULT_PRESET_ASPECT_RATIO: ResolutionPresetAspectRatio = '9:16'
+
+/**
+ * Exact, verified primary-control capabilities declared on every image model profile.
+ * Drives the uniform Aspect Ratio + Quality + 1K–4K Resolution UI without guessing
+ * capabilities from model names or allowing unsupported values to be submitted.
+ */
+export type ImageModelPrimaryControls = {
+  /** How aspect ratio is expressed on this model's API. */
+  aspectRatioMode: 'aspect-ratio' | 'custom-size-presets' | 'fixed-sizes' | 'unsupported'
+  /** Exact aspect ratios selectable in the primary dropdown for this model. */
+  supportedAspectRatios: readonly string[]
+  /** Model-specific fixed pixel sizes that do not match a standard aspect ratio (e.g. FLUX 1.1 1024x1440). */
+  extraSizeOptions?: readonly string[]
+  /** Whether the model accepts arbitrary WIDTHxHEIGHT custom pixel input. */
+  supportsCustomDimensions: boolean
+  /** Whether the user can select among multiple 1K–4K tiers, has a single fixed tier, or lets the model decide. */
+  resolutionMode: 'selectable' | 'fixed' | 'unsupported'
+  /** Exact documented tiers supported by this model (subset of 512, 1K, 2K, 3K, 4K). */
+  supportedResolutionTiers: readonly ResolutionTierCode[]
+  /** Exact documented provider quality levels. Empty when the model has no quality control. */
+  qualityOptions: readonly string[]
+}
 
 export type DimensionPreset = {
   aspectRatio: ResolutionPresetAspectRatio
@@ -22,6 +50,28 @@ export type DimensionPreset = {
   height: number
   size: `${number}x${number}`
   megapixels: number
+}
+
+const GPT_IMAGE_2_MIN_PIXELS = 655_360
+const GPT_IMAGE_2_MAX_PIXELS = 8_294_400
+const GPT_IMAGE_2_MAX_EDGE = 3840
+const GPT_IMAGE_2_EXPERIMENTAL_MAX_EDGE = 2560
+const GPT_IMAGE_2_EXPERIMENTAL_MAX_PIXELS = 2560 * 1440
+
+export function isValidGptImage2Size(value: string): boolean {
+  const match = /^(\d{2,4})x(\d{2,4})$/.exec(value)
+  if (!match) return false
+  const width = Number(match[1])
+  const height = Number(match[2])
+  const pixels = width * height
+  const ratio = Math.max(width / height, height / width)
+  return width % 16 === 0
+    && height % 16 === 0
+    && width <= GPT_IMAGE_2_MAX_EDGE
+    && height <= GPT_IMAGE_2_MAX_EDGE
+    && ratio <= 3
+    && pixels >= GPT_IMAGE_2_MIN_PIXELS
+    && pixels <= GPT_IMAGE_2_MAX_PIXELS
 }
 
 function preset(
@@ -97,6 +147,18 @@ export const GPT_IMAGE_2_RESOLUTION_PRESETS: Readonly<
     '3K': [3072, 1728],
     '4K': [3840, 2160],
   }),
+  '4:3': ratioRow('4:3', {
+    '1K': [1152, 864],
+    '2K': [2048, 1536],
+    '3K': [2816, 2112],
+    '4K': [3264, 2448],
+  }),
+  '3:2': ratioRow('3:2', {
+    '1K': [1248, 832],
+    '2K': [2304, 1536],
+    '3K': [3072, 2048],
+    '4K': [3504, 2336],
+  }),
 }
 
 /**
@@ -142,10 +204,64 @@ export const LOCAL_DIMENSION_PRESETS: Readonly<
     '3K': [3072, 1728],
     '4K': [3840, 2160],
   }),
+  '4:3': ratioRow('4:3', {
+    '1K': [1152, 864],
+    '2K': [2048, 1536],
+    '3K': [3072, 2304],
+    '4K': [4096, 3072],
+  }),
+  '3:2': ratioRow('3:2', {
+    '1K': [1248, 832],
+    '2K': [2304, 1536],
+    '3K': [3072, 2048],
+    '4K': [3840, 2560],
+  }),
 }
 
-const GPT_IMAGE_2_EXPERIMENTAL_MAX_EDGE = 2560
-const GPT_IMAGE_2_EXPERIMENTAL_MAX_PIXELS = 2560 * 1440
+export type FixedSizeRatioMap = Readonly<
+  Record<string, Readonly<Partial<Record<ResolutionTier, `${number}x${number}`>>>>
+>
+
+export const GPT_IMAGE_LEGACY_RATIO_PRESETS: FixedSizeRatioMap = {
+  '2:3': { '1K': '1024x1536' },
+  '1:1': { '1K': '1024x1024' },
+  '3:2': { '1K': '1536x1024' },
+}
+
+export const FLUX_2_RATIO_PRESETS: FixedSizeRatioMap = {
+  '2:3': { '1K': '1024x1536' },
+  '1:1': { '1K': '1024x1024', '2K': '2048x2048' },
+  '3:2': { '1K': '1536x1024' },
+}
+
+export const FLUX_11_RATIO_PRESETS: FixedSizeRatioMap = {
+  '1:1': { '1K': '1024x1024' },
+  '1024x1440': { '1K': '1024x1440' },
+  '1440x1024': { '1K': '1440x1024' },
+}
+
+export function findFixedSizePreset(
+  map: FixedSizeRatioMap,
+  size: string | undefined,
+): { aspectRatio: string; tier: ResolutionTier; size: `${number}x${number}` } | undefined {
+  const normalized = size?.trim()
+  if (!normalized) return undefined
+  for (const [aspectRatio, tiers] of Object.entries(map)) {
+    for (const tier of RESOLUTION_TIERS) {
+      const candidate = tiers[tier]
+      if (candidate === normalized) return { aspectRatio, tier, size: candidate }
+    }
+  }
+  return undefined
+}
+
+export function normalizeResolutionTier(value: string | undefined): ResolutionTierCode | undefined {
+  if (!value) return undefined
+  const upper = value.trim().toUpperCase()
+  return (RESOLUTION_TIER_CODES as readonly string[]).includes(upper)
+    ? (upper as ResolutionTierCode)
+    : undefined
+}
 
 export function parsePixelSize(
   value: string | undefined,
@@ -213,4 +329,47 @@ export function findLocalDimensionPreset(
     }
   }
   return undefined
+}
+
+export type PrimaryAspectOptionSpec = {
+  value: string
+  label: string
+  supported: boolean
+  group: 'common' | 'extra'
+}
+
+export function buildPrimaryAspectOptions(
+  supportedRatios: readonly string[],
+  options: {
+    extraSizeOptions?: readonly string[]
+    labelForRatio?: (ratio: string) => string
+  } = {},
+): PrimaryAspectOptionSpec[] {
+  const supportedSet = new Set(supportedRatios)
+  const commonSet = new Set<string>(COMMON_ASPECT_RATIOS)
+  const result: PrimaryAspectOptionSpec[] = COMMON_ASPECT_RATIOS.map(ratio => ({
+    value: ratio,
+    label: options.labelForRatio ? options.labelForRatio(ratio) : ratio,
+    supported: supportedSet.has(ratio),
+    group: 'common',
+  }))
+  for (const ratio of supportedRatios) {
+    if (!commonSet.has(ratio)) {
+      result.push({
+        value: ratio,
+        label: options.labelForRatio ? options.labelForRatio(ratio) : ratio,
+        supported: true,
+        group: 'extra',
+      })
+    }
+  }
+  for (const size of options.extraSizeOptions ?? []) {
+    result.push({
+      value: size,
+      label: size.replace('x', '×'),
+      supported: true,
+      group: 'extra',
+    })
+  }
+  return result
 }

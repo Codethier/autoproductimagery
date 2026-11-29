@@ -24,6 +24,7 @@ import {
   LOCAL_DIMENSION_PRESETS,
   RESOLUTION_PRESET_ASPECT_RATIOS,
   RESOLUTION_TIERS,
+  buildPrimaryAspectOptions,
   findLocalDimensionPreset,
   getLocalDimensionPreset,
   type ResolutionPresetAspectRatio,
@@ -51,6 +52,9 @@ import OpenAiGptImage2Settings from "./generation-settings/OpenAiGptImage2Settin
 import OpenAiGptImage25Settings from "./generation-settings/OpenAiGptImage25Settings.vue";
 import OpenAiGptImageLegacySettings from "./generation-settings/OpenAiGptImageLegacySettings.vue";
 import CatalogImageSettings from "./generation-settings/CatalogImageSettings.vue";
+import ModelPrimaryControls, {
+  type PrimaryResolutionTierOption,
+} from "./generation-settings/ModelPrimaryControls.vue";
 
 const props = defineProps<{
   node: PipelineNode;
@@ -291,28 +295,58 @@ const localPresetMatch = computed(() =>
 const localPresetRatio = ref<ResolutionPresetAspectRatio>(
   localPresetMatch.value?.aspectRatio ?? DEFAULT_PRESET_ASPECT_RATIO,
 );
-const localRatioPresets = computed(() => LOCAL_DIMENSION_PRESETS[localPresetRatio.value]);
-const localPresetSliderValue = computed(() =>
-  localPresetMatch.value ? RESOLUTION_TIERS.indexOf(localPresetMatch.value.tier) + 1 : 1,
+const localCustomRequested = ref(false);
+const localCustomActive = computed(
+  () => localCustomRequested.value || !localPresetMatch.value,
 );
+const localAspectOptions = computed(() =>
+  buildPrimaryAspectOptions(RESOLUTION_PRESET_ASPECT_RATIOS),
+);
+const localResolutionTiers = computed<PrimaryResolutionTierOption[]>(() =>
+  RESOLUTION_TIERS.map((tier) => {
+    const preset = LOCAL_DIMENSION_PRESETS[localPresetRatio.value][tier];
+    return {
+      tier,
+      value: preset.size,
+      detail: `${preset.width}×${preset.height}`,
+      supported: true,
+    };
+  }),
+);
+const localResolutionSummary = computed(() => {
+  if (props.node.type !== "crop" && props.node.type !== "resize") return "";
+  if (localPresetMatch.value && !localCustomRequested.value) {
+    return `${localPresetMatch.value.aspectRatio} · ${localPresetMatch.value.tier} · ${localPresetMatch.value.width} × ${localPresetMatch.value.height} px`;
+  }
+  return `${t("pipelineEditor.properties.customDimensions")} · ${props.node.config.width} × ${props.node.config.height} px`;
+});
 function applyLocalPreset(
   ratio: ResolutionPresetAspectRatio,
   tier: ResolutionTier,
 ) {
   if (props.disabled) return;
+  localCustomRequested.value = false;
   const chosen = getLocalDimensionPreset(ratio, tier);
   updateNode({ width: chosen.width, height: chosen.height });
 }
-function selectLocalRatio(ratio: ResolutionPresetAspectRatio) {
-  localPresetRatio.value = ratio;
-  if (localPresetMatch.value) {
-    applyLocalPreset(ratio, localPresetMatch.value.tier);
+function onLocalAspectChange(value: string) {
+  if (props.disabled) return;
+  if (value === "__custom__") {
+    localCustomRequested.value = true;
+    return;
+  }
+  if ((RESOLUTION_PRESET_ASPECT_RATIOS as readonly string[]).includes(value)) {
+    const ratio = value as ResolutionPresetAspectRatio;
+    const tier: ResolutionTier = localPresetMatch.value?.tier ?? "1K";
+    localPresetRatio.value = ratio;
+    applyLocalPreset(ratio, tier);
   }
 }
-function onLocalPresetSlider(event: Event) {
-  const step = Number((event.target as HTMLInputElement).value);
-  const tier = RESOLUTION_TIERS[step - 1];
-  if (tier) applyLocalPreset(localPresetRatio.value, tier);
+function onLocalResolutionChange(option: PrimaryResolutionTierOption | null) {
+  if (!option || !option.supported) return;
+  if ((RESOLUTION_TIERS as readonly string[]).includes(option.tier)) {
+    applyLocalPreset(localPresetRatio.value, option.tier as ResolutionTier);
+  }
 }
 watch(
   () => props.node,
@@ -322,6 +356,7 @@ watch(
       const matched = findLocalDimensionPreset(node.config.width, node.config.height);
       if (matched) localPresetRatio.value = matched.aspectRatio;
       else if (node.id !== previous?.id) localPresetRatio.value = DEFAULT_PRESET_ASPECT_RATIO;
+      if (node.id !== previous?.id) localCustomRequested.value = false;
     }
   },
   { flush: "sync" },
@@ -615,7 +650,7 @@ watch(
             {{ t("pipelineEditor.properties.requiresMask") }}
           </p>
           <ModelGuidance :model-id="ai.model" :settings="ai.settings" context="pipeline" compact />
-          <details class="pipeline-model-settings">
+          <details class="pipeline-model-settings" open>
             <summary>
               {{ t("pipelineEditor.properties.modelSettings") }}
               <small v-if="imageProfile.supportsTransparentBackground" class="pipeline-transparency-badge model-transparent-badge" :title="t('pipelineEditor.properties.transparentTitle')" :aria-label="t('pipelineEditor.properties.transparentAria')">{{ t("pipelineEditor.tags.transparent") }}</small>
@@ -738,153 +773,145 @@ watch(
             {{ t("pipelineEditor.properties.removalHelp") }}
           </p></template
         >
-        <template v-if="node.type === 'crop' || node.type === 'resize'"
-          ><div class="pipeline-dimension-presets">
-            <div class="pipeline-preset-header">
-              <span class="pipeline-label">{{ t("pipelineEditor.properties.resolutionPreset") }}</span>
-              <span class="pipeline-preset-summary">
-                {{
-                  localPresetMatch
-                    ? `${localPresetMatch.aspectRatio} · ${localPresetMatch.tier}`
-                    : t("pipelineEditor.properties.customDimensions")
-                }}
-              </span>
-            </div>
-            <div
-              class="pipeline-preset-ratios"
-              role="group"
-              :aria-label="t('pipelineEditor.properties.aspectRatio')"
-            >
-              <button
-                v-for="ratio in RESOLUTION_PRESET_ASPECT_RATIOS"
-                :key="ratio"
-                type="button"
-                class="pipeline-preset-pill"
-                :class="{ 'is-active': localPresetRatio === ratio }"
-                :aria-pressed="localPresetRatio === ratio"
-                :disabled="disabled"
-                @click="selectLocalRatio(ratio)"
-              >
-                {{ ratio }}
-              </button>
-            </div>
-            <input
-              type="range"
-              class="pipeline-range"
-              :class="{ 'is-custom': !localPresetMatch }"
-              min="1"
-              max="4"
-              step="1"
-              :value="localPresetSliderValue"
+        <template v-if="node.type === 'crop' || node.type === 'resize'">
+          <div class="pipeline-local-controls">
+            <ModelPrimaryControls
+              aspect-ratio-mode="selectable"
+              :aspect-ratio-value="localPresetMatch && !localCustomRequested ? localPresetMatch.aspectRatio : '__custom__'"
+              :aspect-ratio-options="localAspectOptions"
+              :allow-aspect-default="false"
+              :supports-custom-dimensions="true"
+              :custom-active="localCustomActive"
+              :quality-unsupported-label="t('pipelineEditor.properties.localQualityUnsupported')"
+              resolution-mode="selectable"
+              :resolution-tiers="localResolutionTiers"
+              :active-resolution-tier="localPresetMatch && !localCustomRequested ? localPresetMatch.tier : null"
+              :resolution-summary="localResolutionSummary"
               :disabled="disabled"
-              :aria-label="t('pipelineEditor.properties.resolutionPreset')"
-              :aria-valuetext="localPresetMatch ? `${localPresetMatch.tier} (${localPresetMatch.width}×${localPresetMatch.height})` : `${node.config.width}×${node.config.height}`"
-              @input="onLocalPresetSlider"
-            />
-            <div
-              class="pipeline-preset-tiers"
-              role="group"
-              :aria-label="t('pipelineEditor.properties.resolutionPreset')"
+              :has-advanced="true"
+              @update:aspect-ratio="onLocalAspectChange"
+              @update:resolution="onLocalResolutionChange"
             >
-              <button
-                v-for="tier in RESOLUTION_TIERS"
-                :key="tier"
-                type="button"
-                class="pipeline-preset-tier"
-                :class="{ 'is-active': localPresetMatch?.tier === tier && localPresetMatch?.aspectRatio === localPresetRatio }"
-                :aria-pressed="localPresetMatch?.tier === tier && localPresetMatch?.aspectRatio === localPresetRatio"
-                :disabled="disabled"
-                @click="applyLocalPreset(localPresetRatio, tier)"
-              >
-                <span>{{ tier }}</span>
-                <small>{{ localRatioPresets[tier].width }}×{{ localRatioPresets[tier].height }}</small>
-              </button>
-            </div>
+              <template #custom>
+                <div class="pipeline-field-grid">
+                  <div>
+                    <label class="pipeline-label" for="pipeline-width"
+                      >{{ t("pipelineEditor.properties.width") }}</label
+                    ><input
+                      id="pipeline-width"
+                      class="pipeline-input"
+                      type="number"
+                      min="1"
+                      max="8192"
+                      :value="node.config.width"
+                      :disabled="disabled"
+                      @input="numeric('width', $event)"
+                    />
+                  </div>
+                  <div>
+                    <label class="pipeline-label" for="pipeline-height"
+                      >{{ t("pipelineEditor.properties.height") }}</label
+                    ><input
+                      id="pipeline-height"
+                      class="pipeline-input"
+                      type="number"
+                      min="1"
+                      max="8192"
+                      :value="node.config.height"
+                      :disabled="disabled"
+                      @input="numeric('height', $event)"
+                    />
+                  </div>
+                </div>
+              </template>
+              <template #advanced>
+                <div v-if="!localCustomActive" class="pipeline-field-grid">
+                  <div>
+                    <label class="pipeline-label" for="pipeline-width"
+                      >{{ t("pipelineEditor.properties.width") }}</label
+                    ><input
+                      id="pipeline-width"
+                      class="pipeline-input"
+                      type="number"
+                      min="1"
+                      max="8192"
+                      :value="node.config.width"
+                      :disabled="disabled"
+                      @input="numeric('width', $event)"
+                    />
+                  </div>
+                  <div>
+                    <label class="pipeline-label" for="pipeline-height"
+                      >{{ t("pipelineEditor.properties.height") }}</label
+                    ><input
+                      id="pipeline-height"
+                      class="pipeline-input"
+                      type="number"
+                      min="1"
+                      max="8192"
+                      :value="node.config.height"
+                      :disabled="disabled"
+                      @input="numeric('height', $event)"
+                    />
+                  </div>
+                </div>
+                <template v-if="node.type === 'crop'"
+                  ><label class="pipeline-label" for="pipeline-crop-position"
+                    >{{ t("pipelineEditor.properties.focusPosition") }}</label
+                  ><select
+                    id="pipeline-crop-position"
+                    class="pipeline-input"
+                    :value="node.config.position"
+                    :disabled="disabled"
+                    @change="choice('position', $event)"
+                  >
+                    <option
+                      v-for="value in ['centre', 'north', 'south', 'east', 'west']"
+                      :key="value"
+                      :value="value"
+                    >
+                      {{ t(`pipelineEditor.properties.positions.${value}`) }}
+                    </option>
+                  </select></template
+                ><template v-else
+                  ><label class="pipeline-label" for="pipeline-fit">{{ t("pipelineEditor.properties.fit") }}</label
+                  ><select
+                    id="pipeline-fit"
+                    class="pipeline-input"
+                    :value="node.config.fit"
+                    :disabled="disabled"
+                    @change="choice('fit', $event)"
+                  >
+                    <option
+                      v-for="value in [
+                        'contain',
+                        'cover',
+                        'inside',
+                        'outside',
+                        'fill',
+                      ]"
+                      :key="value"
+                      :value="value"
+                    >
+                      {{ t(`pipelineEditor.properties.fits.${value}`) }}
+                    </option></select
+                  ><label class="pipeline-label" for="pipeline-background-color"
+                    >{{ t("pipelineEditor.properties.background") }}</label
+                  ><input
+                    id="pipeline-background-color"
+                    class="pipeline-input"
+                    :value="node.config.background"
+                    :disabled="disabled"
+                    :placeholder="t('pipelineEditor.properties.backgroundPlaceholder')"
+                    @input="text('background', $event)"
+                /></template>
+                <p class="pipeline-help">
+                  {{ t("pipelineEditor.properties.localHelp") }}
+                </p>
+              </template>
+            </ModelPrimaryControls>
           </div>
-          <div class="pipeline-field-grid">
-            <div>
-              <label class="pipeline-label" for="pipeline-width"
-                >{{ t("pipelineEditor.properties.width") }}</label
-              ><input
-                id="pipeline-width"
-                class="pipeline-input"
-                type="number"
-                min="1"
-                max="8192"
-                :value="node.config.width"
-                :disabled="disabled"
-                @input="numeric('width', $event)"
-              />
-            </div>
-            <div>
-              <label class="pipeline-label" for="pipeline-height"
-                >{{ t("pipelineEditor.properties.height") }}</label
-              ><input
-                id="pipeline-height"
-                class="pipeline-input"
-                type="number"
-                min="1"
-                max="8192"
-                :value="node.config.height"
-                :disabled="disabled"
-                @input="numeric('height', $event)"
-              />
-            </div>
-          </div>
-          <template v-if="node.type === 'crop'"
-            ><label class="pipeline-label" for="pipeline-crop-position"
-              >{{ t("pipelineEditor.properties.focusPosition") }}</label
-            ><select
-              id="pipeline-crop-position"
-              class="pipeline-input"
-              :value="node.config.position"
-              :disabled="disabled"
-              @change="choice('position', $event)"
-            >
-              <option
-                v-for="value in ['centre', 'north', 'south', 'east', 'west']"
-                :key="value"
-                :value="value"
-              >
-                {{ t(`pipelineEditor.properties.positions.${value}`) }}
-              </option>
-            </select></template
-          ><template v-else
-            ><label class="pipeline-label" for="pipeline-fit">{{ t("pipelineEditor.properties.fit") }}</label
-            ><select
-              id="pipeline-fit"
-              class="pipeline-input"
-              :value="node.config.fit"
-              :disabled="disabled"
-              @change="choice('fit', $event)"
-            >
-              <option
-                v-for="value in [
-                  'contain',
-                  'cover',
-                  'inside',
-                  'outside',
-                  'fill',
-                ]"
-                :key="value"
-                :value="value"
-              >
-                {{ t(`pipelineEditor.properties.fits.${value}`) }}
-              </option></select
-            ><label class="pipeline-label" for="pipeline-background-color"
-              >{{ t("pipelineEditor.properties.background") }}</label
-            ><input
-              id="pipeline-background-color"
-              class="pipeline-input"
-              :value="node.config.background"
-              :disabled="disabled"
-              :placeholder="t('pipelineEditor.properties.backgroundPlaceholder')"
-              @input="text('background', $event)"
-          /></template>
-          <p class="pipeline-help">
-            {{ t("pipelineEditor.properties.localHelp") }}
-          </p></template
-        >
+        </template>
         <template v-if="node.type === 'upscale'"
           ><label class="pipeline-label" for="pipeline-upscale-mode"
             >{{ t("pipelineEditor.properties.method") }}</label
@@ -951,15 +978,15 @@ watch(
             >
               <option
                 v-for="ratio in [
-                  '1:1',
-                  '2:3',
-                  '3:2',
-                  '3:4',
-                  '4:3',
-                  '4:5',
-                  '5:4',
                   '9:16',
+                  '3:4',
+                  '2:3',
+                  '4:5',
+                  '1:1',
                   '16:9',
+                  '4:3',
+                  '3:2',
+                  '5:4',
                   '21:9',
                 ]"
                 :key="ratio"
@@ -1472,91 +1499,8 @@ textarea.pipeline-input {
 .pipeline-model-settings :deep(.grid) {
   grid-template-columns: minmax(0, 1fr);
 }
-.pipeline-dimension-presets {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border: 1px solid var(--workspace-border);
-  border-radius: 9px;
-  padding: 10px;
+.pipeline-local-controls {
   margin-top: 12px;
-  background: var(--workspace-bg);
-}
-.pipeline-preset-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.pipeline-preset-header .pipeline-label {
-  margin: 0;
-}
-.pipeline-preset-summary {
-  font-size: 9px;
-  color: var(--workspace-accent);
-  font-weight: 550;
-}
-.pipeline-preset-ratios {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.pipeline-preset-pill {
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--workspace-border);
-  background: var(--workspace-surface);
-  color: var(--workspace-text);
-  font-size: 9px;
-  cursor: pointer;
-}
-.pipeline-preset-pill:hover:not(:disabled) {
-  border-color: var(--workspace-accent);
-}
-.pipeline-preset-pill.is-active {
-  background: #403126;
-  border-color: var(--workspace-accent);
-  color: #f4c49e;
-  font-weight: 600;
-}
-.pipeline-preset-tiers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-.pipeline-preset-tier {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 4px;
-  border-radius: 7px;
-  border: 1px solid var(--workspace-border);
-  background: var(--workspace-surface);
-  color: var(--workspace-text);
-  cursor: pointer;
-}
-.pipeline-preset-tier:hover:not(:disabled) {
-  border-color: var(--workspace-accent);
-}
-.pipeline-preset-tier.is-active {
-  background: #403126;
-  border-color: var(--workspace-accent);
-  color: #f4c49e;
-}
-.pipeline-preset-tier > span {
-  font-size: 10px;
-  font-weight: 600;
-}
-.pipeline-preset-tier > small {
-  font-size: 8.5px;
-  color: var(--workspace-muted);
-}
-.pipeline-preset-tier.is-active > small {
-  color: #f2dfc0;
-}
-.pipeline-range.is-custom {
-  opacity: 0.65;
 }
 .pipeline-field-grid {
   display: grid;

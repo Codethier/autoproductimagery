@@ -50,6 +50,27 @@ export const accountSessions = pgTable('account_session', {
     index('account_session_expiry_idx').on(table.expiresAt),
 ]);
 
+// Per-user revocable Bearer tokens for the remote Streamable HTTP MCP API
+// (/api/mcp, /api/mcp/upload, /api/mcp/download). Plaintext tokens are shown
+// once at creation and stored only as domain-separated SHA-256 digests.
+export const mcpApiTokens = pgTable('mcp_api_token', {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull().references(() => users.id, {onDelete: 'cascade'}),
+    organizationId: uuid('organization_id').notNull().references(() => organizations.id),
+    name: text('name').notNull(),
+    tokenPrefix: text('token_prefix').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    authVersion: integer('auth_version').notNull(),
+    expiresAt: timestamp('expires_at', {mode: 'string', withTimezone: true}),
+    lastUsedAt: timestamp('last_used_at', {mode: 'string', withTimezone: true}),
+    revokedAt: timestamp('revoked_at', {mode: 'string', withTimezone: true}),
+    createdAt: timestamp('created_at', {mode: 'string', withTimezone: true}).defaultNow().notNull(),
+}, table => [
+    uniqueIndex('mcp_api_token_hash_unique').on(table.tokenHash),
+    index('mcp_api_token_user_idx').on(table.organizationId, table.userId, table.createdAt, table.id),
+    check('mcp_api_token_name_check', sql`length(trim(${table.name})) BETWEEN 1 AND 80`),
+]);
+
 export const assets = pgTable('asset', {
     id: uuid('id').primaryKey(),
     organizationId: uuid('organization_id').notNull().references(() => organizations.id),

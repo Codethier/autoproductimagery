@@ -28,8 +28,9 @@
 
 ## Model settings and resolution
 
-- Image resolution is not uniform across models. Never expose one generic size/aspect UI to every model.
-- Each model profile must declare its own settings component, defaults, allowed aspect ratios/sizes, reference limits, tools, warnings, and adapter.
+- Image resolution, aspect ratios, and quality controls are not uniform across provider APIs. Never send unsupported dimensions, ratios, or quality values to a model.
+- Each model profile must declare its own settings component, defaults, strict Zod schema, `primaryControls` capability metadata (verified aspect ratios, 1K–4K resolution tiers, custom pixel support, and quality levels), reference limits, tools, warnings, and adapter.
+- All model settings UIs (Edit, Same-origin batch, People, Pipelines, and local Resize/Crop) render the shared `ModelPrimaryControls.vue` top bar (pre-filled common Aspect Ratio dropdown with `9:16` first/default where supported, Quality dropdown, and 1K–4K Resolution bar) derived strictly from that exact profile's `primaryControls`. Unsupported ratios, tiers, and quality controls must remain visibly greyed out/disabled and unselectable; secondary/complex provider controls belong inside the collapsed Advanced settings drawer. Keep `aspectRatio`/`size` optional in Zod schemas so historical records replay verbatim, and apply `9:16` defaults only for fresh selections (`createDefaultSettings` / `createCatalogImageDefaults` / `createPipelineNode`).
 - The client derives controls from the selected profile, resets incompatible settings synchronously when the model changes, and never sends stale settings from another model family.
 - Shared Zod schemas are the request boundary. The server must parse and enforce the selected profile even when the UI has already validated it; never restore `as any` forwarding of provider options.
 - Persist the normalized requested/effective model and settings used for every generation. Regenerate/refine must replay the exact stored image sources and settings or clearly report that exact replay is unavailable.

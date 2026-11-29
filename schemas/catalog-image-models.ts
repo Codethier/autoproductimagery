@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  DEFAULT_PRESET_ASPECT_RATIO,
+  type ImageModelPrimaryControls,
+} from './image-resolution-presets'
 
 // Audited 2026-09-09. Each exact ID has a strict schema and its own controls.
 // https://ai-sdk.dev/providers/ai-sdk-providers/black-forest-labs
@@ -156,111 +160,203 @@ type CatalogImageDefinition = {
   requiresMask: boolean
   supportsTransparentBackground: boolean
   referenceMode: 'images' | 'image-prompt'
+  primaryControls: ImageModelPrimaryControls
   warnings: readonly string[]
   controls: readonly CatalogImageControl[]
 }
 const formatControl: CatalogImageControl = {key: 'outputFormat', label: 'Output format', type: 'select', options: ['png', 'jpeg']}
 const seedControl: CatalogImageControl = {key: 'seed', label: 'Seed', type: 'number', min: 0, max: 2147483647, step: 1, optional: true}
+const flux2PrimaryControls: ImageModelPrimaryControls = {
+  aspectRatioMode: 'fixed-sizes',
+  supportedAspectRatios: ['2:3', '1:1', '3:2'],
+  supportsCustomDimensions: false,
+  resolutionMode: 'selectable',
+  supportedResolutionTiers: ['1K', '2K'],
+  qualityOptions: [],
+}
+const fluxAspectPrimaryControls: ImageModelPrimaryControls = {
+  aspectRatioMode: 'aspect-ratio',
+  supportedAspectRatios: FLUX_RATIOS,
+  supportsCustomDimensions: false,
+  resolutionMode: 'unsupported',
+  supportedResolutionTiers: [],
+  qualityOptions: [],
+}
+const unsupportedPrimaryControls: ImageModelPrimaryControls = {
+  aspectRatioMode: 'unsupported',
+  supportedAspectRatios: [],
+  supportsCustomDimensions: false,
+  resolutionMode: 'unsupported',
+  supportedResolutionTiers: [],
+  qualityOptions: [],
+}
 export const CATALOG_IMAGE_DEFINITIONS: Record<CatalogImageModelId, CatalogImageDefinition> = {
   'bfl/flux-2-flex': {
     name: 'FLUX.2 Flex', provider: 'bfl', maxReferenceImages: 8,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: flux2PrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'size', label: 'Output size', type: 'select', options: FLUX_SIZES, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-2-klein-4b': {
     name: 'FLUX.2 Klein 4B', provider: 'bfl', maxReferenceImages: 4,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: flux2PrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'size', label: 'Output size', type: 'select', options: FLUX_SIZES, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-2-klein-9b': {
     name: 'FLUX.2 Klein 9B', provider: 'bfl', maxReferenceImages: 4,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: flux2PrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'size', label: 'Output size', type: 'select', options: FLUX_SIZES, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-2-max': {
     name: 'FLUX.2 Max', provider: 'bfl', maxReferenceImages: 8,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: flux2PrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'size', label: 'Output size', type: 'select', options: FLUX_SIZES, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-2-pro': {
     name: 'FLUX.2 Pro', provider: 'bfl', maxReferenceImages: 8,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: flux2PrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'size', label: 'Output size', type: 'select', options: FLUX_SIZES, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-kontext-max': {
     name: 'FLUX Kontext Max', provider: 'bfl', maxReferenceImages: 1,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: fluxAspectPrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'aspectRatio', label: 'Aspect ratio', type: 'select', options: FLUX_RATIOS, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-kontext-pro': {
     name: 'FLUX Kontext Pro', provider: 'bfl', maxReferenceImages: 1,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: fluxAspectPrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'aspectRatio', label: 'Aspect ratio', type: 'select', options: FLUX_RATIOS, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-pro-1.0-fill': {
     name: 'FLUX Fill Pro', provider: 'bfl', maxReferenceImages: 1,
     requiresMask: true, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: unsupportedPrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Requires a source and a same-size PNG mask. White areas are replaced; black areas are preserved."],
     controls: [formatControl, seedControl],
   },
   'bfl/flux-pro-1.1': {
     name: 'FLUX 1.1 Pro', provider: 'bfl', maxReferenceImages: 1,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'image-prompt',
+    primaryControls: {
+      aspectRatioMode: 'fixed-sizes',
+      supportedAspectRatios: ['1:1'],
+      extraSizeOptions: ['1024x1440', '1440x1024'],
+      supportsCustomDimensions: false,
+      resolutionMode: 'fixed',
+      supportedResolutionTiers: ['1K'],
+      qualityOptions: [],
+    },
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Uses the picture as visual guidance; use FLUX Kontext or FLUX.2 for targeted edits."],
     controls: [{key: 'size', label: 'Output size', type: 'select', options: FLUX_11_SIZES, optional: true}, formatControl, seedControl],
   },
   'bfl/flux-pro-1.1-ultra': {
     name: 'FLUX 1.1 Pro Ultra', provider: 'bfl', maxReferenceImages: 1,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'image-prompt',
+    primaryControls: fluxAspectPrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Uses the picture as visual guidance; use FLUX Kontext or FLUX.2 for targeted edits."],
     controls: [{key: 'aspectRatio', label: 'Aspect ratio', type: 'select', options: FLUX_RATIOS, optional: true}, formatControl, seedControl, {key: 'imagePromptStrength', label: 'Reference influence', type: 'number', min: 0, max: 1, step: 0.05}],
   },
   'bytedance/seedream-4.0': {
     name: 'Seedream 4.0', provider: 'bytedance', maxReferenceImages: 14,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: {
+      aspectRatioMode: 'unsupported',
+      supportedAspectRatios: [],
+      supportsCustomDimensions: false,
+      resolutionMode: 'selectable',
+      supportedResolutionTiers: ['1K', '2K', '4K'],
+      qualityOptions: [],
+    },
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'resolution', label: 'Resolution', type: 'select', options: ["1K","2K","4K"]}, {key: 'outputFormat', label: 'Output format', type: 'select', options: ["jpeg"]}, {key: 'watermark', label: 'AI-generated watermark', type: 'checkbox'}],
   },
   'bytedance/seedream-4.5': {
     name: 'Seedream 4.5', provider: 'bytedance', maxReferenceImages: 14,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: {
+      aspectRatioMode: 'unsupported',
+      supportedAspectRatios: [],
+      supportsCustomDimensions: false,
+      resolutionMode: 'selectable',
+      supportedResolutionTiers: ['2K', '4K'],
+      qualityOptions: [],
+    },
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'resolution', label: 'Resolution', type: 'select', options: ["2K","4K"]}, {key: 'outputFormat', label: 'Output format', type: 'select', options: ["jpeg"]}, {key: 'watermark', label: 'AI-generated watermark', type: 'checkbox'}],
   },
   'bytedance/seedream-5.0-lite': {
     name: 'Seedream 5.0 Lite', provider: 'bytedance', maxReferenceImages: 14,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: {
+      aspectRatioMode: 'unsupported',
+      supportedAspectRatios: [],
+      supportsCustomDimensions: false,
+      resolutionMode: 'selectable',
+      supportedResolutionTiers: ['2K', '3K', '4K'],
+      qualityOptions: [],
+    },
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'resolution', label: 'Resolution', type: 'select', options: ["2K","3K","4K"]}, {key: 'outputFormat', label: 'Output format', type: 'select', options: ["png","jpeg"]}, {key: 'watermark', label: 'AI-generated watermark', type: 'checkbox'}],
   },
   'bytedance/seedream-5.0-pro': {
     name: 'Seedream 5.0 Pro', provider: 'bytedance', maxReferenceImages: 10,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: {
+      aspectRatioMode: 'unsupported',
+      supportedAspectRatios: [],
+      supportsCustomDimensions: false,
+      resolutionMode: 'selectable',
+      supportedResolutionTiers: ['1K', '2K'],
+      qualityOptions: [],
+    },
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'resolution', label: 'Resolution', type: 'select', options: ["1K","2K"]}, {key: 'outputFormat', label: 'Output format', type: 'select', options: ["png","jpeg"]}, {key: 'watermark', label: 'AI-generated watermark', type: 'checkbox'}],
   },
   'meta/muse-image-1.0': {
     name: 'Muse Image 1.0', provider: 'meta', maxReferenceImages: 4,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: unsupportedPrimaryControls,
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Output dimensions are chosen by the model. One output per product."],
     controls: [],
   },
   'spacexai/grok-imagine-image': {
     name: 'Grok Imagine Image', provider: 'spacexai', maxReferenceImages: 3,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: {
+      aspectRatioMode: 'aspect-ratio',
+      supportedAspectRatios: GROK_RATIOS,
+      supportsCustomDimensions: false,
+      resolutionMode: 'unsupported',
+      supportedResolutionTiers: [],
+      qualityOptions: [],
+    },
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'aspectRatio', label: 'Aspect ratio', type: 'select', options: GROK_RATIOS, optional: true}, {key: 'numberOfImages', label: 'Images per product', type: 'number', min: 1, max: 10, step: 1}],
   },
   'spacexai/grok-imagine-image-2.0': {
     name: 'Grok Imagine Image 2.0', provider: 'spacexai', maxReferenceImages: 5,
     requiresMask: false, supportsTransparentBackground: false, referenceMode: 'images',
+    primaryControls: {
+      aspectRatioMode: 'aspect-ratio',
+      supportedAspectRatios: GROK_RATIOS,
+      supportsCustomDimensions: false,
+      resolutionMode: 'selectable',
+      supportedResolutionTiers: ['1K', '2K'],
+      qualityOptions: [],
+    },
     warnings: ["Reference inputs are image files only; use PNG or JPEG.","Edits are described in the prompt. A separate mask is not supported."],
     controls: [{key: 'aspectRatio', label: 'Aspect ratio', type: 'select', options: GROK_RATIOS, optional: true}, {key: 'numberOfImages', label: 'Images per product', type: 'number', min: 1, max: 10, step: 1}, {key: 'resolution', label: 'Resolution', type: 'select', options: ['1k', '2k']}],
   },
@@ -270,5 +366,13 @@ export function isCatalogImageSettings(settings: {kind: string}): settings is Ca
   return Object.hasOwn(CATALOG_IMAGE_DEFINITIONS, settings.kind)
 }
 export function createCatalogImageDefaults(model: CatalogImageModelId): CatalogImageSettings {
-  return CatalogImageSettingsSchema.parse({kind: model})
+  const { primaryControls } = CATALOG_IMAGE_DEFINITIONS[model]
+  const defaults: Record<string, unknown> = { kind: model }
+  if (
+    primaryControls.aspectRatioMode === 'aspect-ratio'
+    && primaryControls.supportedAspectRatios.includes(DEFAULT_PRESET_ASPECT_RATIO)
+  ) {
+    defaults.aspectRatio = DEFAULT_PRESET_ASPECT_RATIO
+  }
+  return CatalogImageSettingsSchema.parse(defaults)
 }

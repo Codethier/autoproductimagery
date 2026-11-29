@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import {
   minimumGeminiImageTokens,
-  type GeminiAspectRatio,
   type GeminiImageGenerationSettings,
   type GeminiSafetySettings,
 } from '~~/schemas/image-generation'
 
 const props = withDefaults(defineProps<{
-  aspectRatios: readonly GeminiAspectRatio[]
   maxOutputTokens?: number
 }>(), {
   maxOutputTokens: 32768,
@@ -36,19 +34,9 @@ function setOptionalNumber(key: keyof GeminiImageGenerationSettings['sampling'],
 
 <template>
   <div class="space-y-4">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div>
-        <label class="setting-label">{{ t('models.settings.gemini.aspectRatio') }}</label>
-        <select v-model="settings.aspectRatio" class="setting-input">
-          <option :value="undefined">{{ t('models.settings.gemini.aspectRatioDefault') }}</option>
-          <option v-for="ratio in props.aspectRatios" :key="ratio" :value="ratio">{{ ratio }}</option>
-        </select>
-        <p class="setting-help">{{ t('models.settings.gemini.aspectRatioHelp') }}</p>
-      </div>
-      <div class="setting-card">
-        <UCheckbox v-model="settings.includeText" :label="t('models.settings.gemini.includeText')" />
-        <p class="setting-help">{{ t('models.settings.gemini.includeTextHelp') }}</p>
-      </div>
+    <div class="setting-card">
+      <UCheckbox v-model="settings.includeText" :label="t('models.settings.gemini.includeText')" />
+      <p class="setting-help">{{ t('models.settings.gemini.includeTextHelp') }}</p>
     </div>
 
     <details class="setting-section">

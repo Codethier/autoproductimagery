@@ -10,12 +10,25 @@ const userValue = computed({
 })
 const compressionDisabled = computed(() => settings.value.outputFormat === 'png')
 
+const qualityOptions = computed(() => [
+  { value: 'auto', label: t('models.settings.options.auto') },
+  { value: 'low', label: t('models.settings.options.low') },
+  { value: 'medium', label: t('models.settings.options.medium') },
+  { value: 'high', label: t('models.settings.options.high') },
+])
+
 watch(() => settings.value.outputFormat, (format) => {
   if (format === 'png') settings.value.outputCompression = undefined
 })
 
 function setSize(value: string | undefined) {
   settings.value = { ...settings.value, size: value }
+}
+
+function setQuality(value: string) {
+  if (['auto', 'low', 'medium', 'high'].includes(value)) {
+    settings.value = { ...settings.value, quality: value as OpenAiGptImage2Settings['quality'] }
+  }
 }
 
 function setCompression(event: Event) {
@@ -25,53 +38,55 @@ function setCompression(event: Event) {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <OpenAiCustomSizeControl
-        :model-value="settings.size"
-        model-label="GPT Image 2"
-        @update:model-value="setSize"
-      />
-      <label class="text-sm font-medium">{{ t('models.settings.openai.quality') }}
-        <select v-model="settings.quality" class="setting-input">
-          <option value="auto">{{ t('models.settings.options.auto') }}</option><option value="low">{{ t('models.settings.options.low') }}</option><option value="medium">{{ t('models.settings.options.medium') }}</option><option value="high">{{ t('models.settings.options.high') }}</option>
-        </select>
-        <span class="setting-help">{{ t('models.settings.openai.qualityHelp2') }}</span>
-      </label>
-      <label class="text-sm font-medium">{{ t('models.settings.openai.background') }}
-        <select v-model="settings.background" class="setting-input">
-          <option value="auto">{{ t('models.settings.options.auto') }}</option><option value="opaque">{{ t('models.settings.options.opaque') }}</option>
-        </select>
-        <span class="setting-help">{{ t('models.settings.openai.backgroundHelpOpaqueOnly') }}</span>
-      </label>
-      <label class="text-sm font-medium">{{ t('models.settings.openai.outputFormat') }}
-        <select v-model="settings.outputFormat" class="setting-input">
-          <option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option>
-        </select>
-        <span class="setting-help">{{ t('models.settings.openai.outputFormatHelpOpaqueOnly') }}</span>
-      </label>
-      <label class="text-sm font-medium">{{ t('models.settings.openai.outputCompression') }}
-        <input class="setting-input" type="number" min="0" max="100" step="1"
-               :disabled="compressionDisabled" :value="settings.outputCompression ?? ''" @input="setCompression">
-        <span class="setting-help">{{ t('models.settings.openai.outputCompressionHelp') }}</span>
-      </label>
-      <label class="text-sm font-medium">{{ t('models.settings.openai.moderation') }}
-        <select v-model="settings.moderation" class="setting-input">
-          <option value="auto">{{ t('models.settings.options.auto') }}</option><option value="low">{{ t('models.settings.options.moderationLow') }}</option>
-        </select>
-        <span class="setting-help">{{ t('models.settings.openai.moderationHelp') }}</span>
-      </label>
-      <label class="text-sm font-medium">{{ t('models.settings.openai.numberOfImages') }}
-        <input v-model.number="settings.numberOfImages" class="setting-input" type="number" min="1" max="10" step="1">
-        <span class="setting-help">{{ t('models.settings.openai.numberOfImagesHelp') }}</span>
-      </label>
-      <label class="text-sm font-medium sm:col-span-2">{{ t('models.settings.openai.endUser') }}
-        <input v-model="userValue" class="setting-input" maxlength="256" :placeholder="t('models.settings.openai.endUserPlaceholder')">
-        <span class="setting-help">{{ t('models.settings.openai.endUserHelp') }}</span>
-      </label>
-    </div>
-    <div class="rounded-lg border border-gray-200 p-3 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300">
-      {{ t('models.settings.openai.note2') }}
-    </div>
-  </div>
+  <OpenAiCustomSizeControl
+    :size="settings.size"
+    :quality="settings.quality"
+    :quality-options="qualityOptions"
+    model-label="GPT Image 2"
+    @update:size="setSize"
+    @update:quality="setQuality"
+  >
+    <template #advanced>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <label class="text-sm font-medium">{{ t('models.settings.openai.background') }}
+          <select v-model="settings.background" class="setting-input">
+            <option value="auto">{{ t('models.settings.options.auto') }}</option>
+            <option value="opaque">{{ t('models.settings.options.opaque') }}</option>
+          </select>
+          <span class="setting-help">{{ t('models.settings.openai.backgroundHelpOpaqueOnly') }}</span>
+        </label>
+        <label class="text-sm font-medium">{{ t('models.settings.openai.outputFormat') }}
+          <select v-model="settings.outputFormat" class="setting-input">
+            <option value="png">PNG</option>
+            <option value="jpeg">JPEG</option>
+            <option value="webp">WebP</option>
+          </select>
+          <span class="setting-help">{{ t('models.settings.openai.outputFormatHelpOpaqueOnly') }}</span>
+        </label>
+        <label class="text-sm font-medium">{{ t('models.settings.openai.outputCompression') }}
+          <input class="setting-input" type="number" min="0" max="100" step="1"
+                 :disabled="compressionDisabled" :value="settings.outputCompression ?? ''" @input="setCompression">
+          <span class="setting-help">{{ t('models.settings.openai.outputCompressionHelp') }}</span>
+        </label>
+        <label class="text-sm font-medium">{{ t('models.settings.openai.moderation') }}
+          <select v-model="settings.moderation" class="setting-input">
+            <option value="auto">{{ t('models.settings.options.auto') }}</option>
+            <option value="low">{{ t('models.settings.options.moderationLow') }}</option>
+          </select>
+          <span class="setting-help">{{ t('models.settings.openai.moderationHelp') }}</span>
+        </label>
+        <label class="text-sm font-medium">{{ t('models.settings.openai.numberOfImages') }}
+          <input v-model.number="settings.numberOfImages" class="setting-input" type="number" min="1" max="10" step="1">
+          <span class="setting-help">{{ t('models.settings.openai.numberOfImagesHelp') }}</span>
+        </label>
+        <label class="text-sm font-medium sm:col-span-2">{{ t('models.settings.openai.endUser') }}
+          <input v-model="userValue" class="setting-input" maxlength="256" :placeholder="t('models.settings.openai.endUserPlaceholder')">
+          <span class="setting-help">{{ t('models.settings.openai.endUserHelp') }}</span>
+        </label>
+      </div>
+      <div class="rounded-lg border border-gray-200 p-3 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300">
+        {{ t('models.settings.openai.note2') }}
+      </div>
+    </template>
+  </OpenAiCustomSizeControl>
 </template>

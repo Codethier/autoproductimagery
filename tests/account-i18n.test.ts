@@ -10,7 +10,7 @@ import {hasMessage, translate, useI18n} from './i18n-test-helpers.ts'
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const accountFiles = ['app/pages/login.vue', 'app/pages/account.vue', 'app/pages/team.vue', 'app/error.vue', 'app/components/AccountBalanceSummary.vue',
-  'app/components/AccountPaymentHistory.vue', 'app/components/GenerationCreditDialog.vue', 'app/composables/useAccountPayments.ts',
+  'app/components/AccountPaymentHistory.vue', 'app/components/AccountMcpTokens.vue', 'app/components/GenerationCreditDialog.vue', 'app/composables/useAccountPayments.ts',
   'app/composables/useAccountBalance.ts', 'app/plugins/auth-fetch.ts', 'app/utils/generationPrice.ts', 'app/utils/pipelineCredit.ts', 'app/utils/generationCredit.ts']
 
 test('every account-area message key used in source exists in English and Hungarian', () => {

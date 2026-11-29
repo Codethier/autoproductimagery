@@ -911,7 +911,7 @@ async function submit() {
             <p v-if="!favouritesPersistent" role="status" class="studio-notice">{{ t('generation.composer.favouritesSession') }}</p>
             <ModelGuidance :model-id="data.selectedModel" :settings="data.generationSettings" compact />
           </div>
-          <details class="studio-settings">
+          <details class="studio-settings" open>
             <summary><span>{{ t('generation.composer.modelSettings') }}</span><UIcon name="i-lucide-sliders-horizontal" class="size-4" /></summary>
             <div class="studio-settings-body">
               <div class="studio-settings-reset"><span>{{ selectedProfile.shortName }}</span><button type="button" @click="resetModelSettings">{{ t('common.actions.reset') }}</button></div>

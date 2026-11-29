@@ -1,71 +1,91 @@
 <script setup lang="ts">
-import { isValidGptImage2Size } from '~~/schemas/image-generation'
+import ModelPrimaryControls, {
+  type PrimaryQualityOption,
+  type PrimaryResolutionTierOption,
+} from './ModelPrimaryControls.vue'
 import {
   DEFAULT_PRESET_ASPECT_RATIO,
   GPT_IMAGE_2_RESOLUTION_PRESETS,
   RESOLUTION_PRESET_ASPECT_RATIOS,
   RESOLUTION_TIERS,
+  buildPrimaryAspectOptions,
   findGptImage2Preset,
   getGptImage2Preset,
   isGptImage2ExperimentalSize,
+  isValidGptImage2Size,
   parsePixelSize,
   type ResolutionPresetAspectRatio,
   type ResolutionTier,
 } from '~~/schemas/image-resolution-presets'
 
 const props = defineProps<{
-  modelValue?: string
+  size?: string
+  quality: string
+  qualityOptions: readonly PrimaryQualityOption[]
   modelLabel: string
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [value: string | undefined]
+  'update:size': [value: string | undefined]
+  'update:quality': [value: string]
 }>()
 
 const { t } = useI18n()
 
-const sizeDraft = ref(props.modelValue ?? '')
+const sizeDraft = ref(props.size ?? '')
 const selectedRatio = ref<ResolutionPresetAspectRatio>(
-  findGptImage2Preset(props.modelValue)?.aspectRatio ?? DEFAULT_PRESET_ASPECT_RATIO,
+  findGptImage2Preset(props.size)?.aspectRatio ?? DEFAULT_PRESET_ASPECT_RATIO,
 )
+const customRequested = ref(false)
 
-watch(() => props.modelValue, (value) => {
+watch(() => props.size, (value) => {
   const normalized = value ?? ''
   if (normalized !== sizeDraft.value.trim()) {
     sizeDraft.value = normalized
   }
   const matched = findGptImage2Preset(value)
-  if (matched) selectedRatio.value = matched.aspectRatio
+  if (matched) {
+    selectedRatio.value = matched.aspectRatio
+  } else if (!normalized) {
+    customRequested.value = false
+  }
 }, { flush: 'sync' })
 
 const trimmedDraft = computed(() => sizeDraft.value.trim())
-const isDefault = computed(() => trimmedDraft.value === '')
+const isDefault = computed(() => trimmedDraft.value === '' && !customRequested.value)
 const matchedPreset = computed(() => findGptImage2Preset(trimmedDraft.value))
 const parsedSize = computed(() => parsePixelSize(trimmedDraft.value))
 const sizeError = computed(() => trimmedDraft.value !== '' && !isValidGptImage2Size(trimmedDraft.value))
 const isExperimental = computed(() => isGptImage2ExperimentalSize(trimmedDraft.value))
+const customActive = computed(() => customRequested.value || (trimmedDraft.value !== '' && !matchedPreset.value))
+
+const aspectRatioOptions = computed(() =>
+  buildPrimaryAspectOptions(RESOLUTION_PRESET_ASPECT_RATIOS),
+)
+
+const aspectRatioValue = computed(() => {
+  if (customActive.value) return '__custom__'
+  if (matchedPreset.value) return matchedPreset.value.aspectRatio
+  return ''
+})
 
 const ratioPresets = computed(() => GPT_IMAGE_2_RESOLUTION_PRESETS[selectedRatio.value])
 
-const sliderValue = computed(() => {
-  if (isDefault.value) return 0
-  if (matchedPreset.value) return RESOLUTION_TIERS.indexOf(matchedPreset.value.tier) + 1
-  return 0
-})
-
-const sliderValueText = computed(() => {
-  if (matchedPreset.value) {
-    return `${matchedPreset.value.tier} (${matchedPreset.value.width}×${matchedPreset.value.height})`
-  }
-  if (!isDefault.value && parsedSize.value && !sizeError.value) {
-    return `${t('models.settings.openai.customBadge')} (${parsedSize.value.width}×${parsedSize.value.height})`
-  }
-  return t('models.settings.modelDefault')
-})
+const resolutionTiers = computed<PrimaryResolutionTierOption[]>(() =>
+  RESOLUTION_TIERS.map((tier) => {
+    const item = ratioPresets.value[tier]
+    return {
+      tier,
+      value: item.size,
+      detail: `${item.width}×${item.height}`,
+      supported: true,
+    }
+  }),
+)
 
 const activeSummary = computed(() => {
-  if (isDefault.value) return t('models.settings.modelDefault')
-  if (matchedPreset.value) {
+  if (trimmedDraft.value === '') return t('models.settings.modelDefault')
+  if (matchedPreset.value && !customRequested.value) {
     return `${matchedPreset.value.aspectRatio} · ${matchedPreset.value.tier} · ${matchedPreset.value.width} × ${matchedPreset.value.height} px`
   }
   if (parsedSize.value && !sizeError.value) {
@@ -76,32 +96,37 @@ const activeSummary = computed(() => {
 
 function applySize(value: string | undefined) {
   sizeDraft.value = value ?? ''
-  emit('update:modelValue', value)
+  emit('update:size', value)
 }
 
-function selectRatio(ratio: ResolutionPresetAspectRatio) {
-  selectedRatio.value = ratio
-  if (matchedPreset.value) {
-    applySize(getGptImage2Preset(ratio, matchedPreset.value.tier).size)
-  }
-}
-
-function selectTier(tier: ResolutionTier | null) {
-  if (!tier) {
+function onAspectRatioChange(value: string) {
+  if (value === '') {
+    customRequested.value = false
     applySize(undefined)
     return
   }
-  applySize(getGptImage2Preset(selectedRatio.value, tier).size)
-}
-
-function onSliderInput(event: Event) {
-  const step = Number((event.target as HTMLInputElement).value)
-  if (!Number.isInteger(step) || step <= 0) {
-    selectTier(null)
+  if (value === '__custom__') {
+    customRequested.value = true
     return
   }
-  const tier = RESOLUTION_TIERS[step - 1]
-  if (tier) selectTier(tier)
+  if ((RESOLUTION_PRESET_ASPECT_RATIOS as readonly string[]).includes(value)) {
+    const ratio = value as ResolutionPresetAspectRatio
+    const tier: ResolutionTier = matchedPreset.value?.tier ?? '1K'
+    customRequested.value = false
+    selectedRatio.value = ratio
+    applySize(getGptImage2Preset(ratio, tier).size)
+  }
+}
+
+function onResolutionChange(option: PrimaryResolutionTierOption | null) {
+  customRequested.value = false
+  if (!option) {
+    applySize(undefined)
+    return
+  }
+  if ((RESOLUTION_TIERS as readonly string[]).includes(option.tier)) {
+    applySize(getGptImage2Preset(selectedRatio.value, option.tier as ResolutionTier).size)
+  }
 }
 
 function onManualInput(event: Event) {
@@ -110,217 +135,71 @@ function onManualInput(event: Event) {
   const trimmed = raw.trim()
   const matched = findGptImage2Preset(trimmed)
   if (matched) selectedRatio.value = matched.aspectRatio
-  emit('update:modelValue', trimmed || undefined)
+  emit('update:size', trimmed || undefined)
 }
 </script>
 
 <template>
-  <div class="resolution-preset-box sm:col-span-2 lg:col-span-3">
-    <div class="resolution-preset-header">
-      <span class="text-sm font-medium">{{ t('models.settings.openai.customSize') }}</span>
-      <span class="resolution-preset-summary">
-        {{ activeSummary }}
-        <span v-if="isExperimental" class="resolution-experimental-badge">
-          {{ t('models.settings.openai.experimentalTag') }}
-        </span>
-      </span>
-    </div>
-
-    <div class="resolution-ratio-row" role="group" :aria-label="t('models.settings.openai.presetAspectRatio')">
-      <span class="resolution-sub-label">{{ t('models.settings.openai.presetAspectRatio') }}</span>
-      <div class="resolution-ratio-buttons">
-        <button
-          v-for="ratio in RESOLUTION_PRESET_ASPECT_RATIOS"
-          :key="ratio"
-          type="button"
-          class="resolution-pill"
-          :class="{ 'is-active': selectedRatio === ratio }"
-          :aria-pressed="selectedRatio === ratio"
-          @click="selectRatio(ratio)"
+  <ModelPrimaryControls
+    aspect-ratio-mode="selectable"
+    :aspect-ratio-value="aspectRatioValue"
+    :aspect-ratio-options="aspectRatioOptions"
+    :allow-aspect-default="true"
+    :supports-custom-dimensions="true"
+    :custom-active="customActive"
+    :quality-options="props.qualityOptions"
+    :quality-value="props.quality"
+    resolution-mode="selectable"
+    :allow-resolution-auto="true"
+    :resolution-auto-active="isDefault"
+    :resolution-tiers="resolutionTiers"
+    :active-resolution-tier="matchedPreset && !customRequested ? matchedPreset.tier : null"
+    :resolution-summary="activeSummary"
+    :experimental="isExperimental"
+    :has-advanced="true"
+    @update:aspect-ratio="onAspectRatioChange"
+    @update:quality="value => emit('update:quality', value)"
+    @update:resolution="onResolutionChange"
+  >
+    <template #custom>
+      <label class="openai-manual-field">
+        <span class="openai-manual-label">{{ t('models.settings.openai.manualSizeLabel') }}</span>
+        <input
+          :value="sizeDraft"
+          class="setting-input"
+          :placeholder="t('models.settings.openai.sizePlaceholder')"
+          @input="onManualInput"
         >
-          {{ ratio }}
-        </button>
-      </div>
-    </div>
-
-    <div class="resolution-slider-group">
-      <input
-        type="range"
-        class="resolution-range"
-        :class="{ 'is-custom': !isDefault && !matchedPreset }"
-        min="0"
-        max="4"
-        step="1"
-        :value="sliderValue"
-        :aria-label="t('models.settings.openai.presetSliderLabel')"
-        :aria-valuetext="sliderValueText"
-        @input="onSliderInput"
-      >
-      <div class="resolution-tier-buttons" role="group" :aria-label="t('models.settings.openai.presetTierGroup')">
-        <button
-          type="button"
-          class="resolution-tier-btn"
-          :class="{ 'is-active': isDefault }"
-          :aria-pressed="isDefault"
-          @click="selectTier(null)"
+        <span class="setting-help">{{ t('models.settings.openai.sizeHelp') }}</span>
+        <span v-if="sizeError" class="setting-error">{{ t('models.settings.openai.sizeError', { model: props.modelLabel }) }}</span>
+      </label>
+    </template>
+    <template #advanced>
+      <label v-if="!customActive" class="openai-manual-field">
+        <span class="openai-manual-label">{{ t('models.settings.openai.manualSizeLabel') }}</span>
+        <input
+          :value="sizeDraft"
+          class="setting-input"
+          :placeholder="t('models.settings.openai.sizePlaceholder')"
+          @input="onManualInput"
         >
-          <span>{{ t('models.settings.openai.presetDefaultShort') }}</span>
-          <small>{{ t('models.settings.options.auto') }}</small>
-        </button>
-        <button
-          v-for="tier in RESOLUTION_TIERS"
-          :key="tier"
-          type="button"
-          class="resolution-tier-btn"
-          :class="{ 'is-active': matchedPreset?.tier === tier && matchedPreset?.aspectRatio === selectedRatio }"
-          :aria-pressed="matchedPreset?.tier === tier && matchedPreset?.aspectRatio === selectedRatio"
-          :title="`${selectedRatio} · ${tier} (${ratioPresets[tier].width} × ${ratioPresets[tier].height} px)`"
-          @click="selectTier(tier)"
-        >
-          <span>{{ tier }}</span>
-          <small>{{ ratioPresets[tier].width }}×{{ ratioPresets[tier].height }}</small>
-        </button>
-      </div>
-    </div>
-
-    <label class="resolution-manual-field">
-      <span class="resolution-sub-label">{{ t('models.settings.openai.manualSizeLabel') }}</span>
-      <input
-        :value="sizeDraft"
-        class="setting-input"
-        :placeholder="t('models.settings.openai.sizePlaceholder')"
-        @input="onManualInput"
-      >
-      <span class="setting-help">{{ t('models.settings.openai.sizeHelp') }}</span>
-      <span v-if="sizeError" class="setting-error">{{ t('models.settings.openai.sizeError', { model: props.modelLabel }) }}</span>
-    </label>
-  </div>
+        <span class="setting-help">{{ t('models.settings.openai.sizeHelp') }}</span>
+        <span v-if="sizeError" class="setting-error">{{ t('models.settings.openai.sizeError', { model: props.modelLabel }) }}</span>
+      </label>
+      <slot name="advanced" />
+    </template>
+  </ModelPrimaryControls>
 </template>
 
 <style scoped>
-.resolution-preset-box {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border: 1px solid var(--ui-border, var(--workspace-border, #3a3730));
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  background: var(--workspace-bg, var(--ui-bg, #1c1b19));
+.openai-manual-field {
+  display: block;
 }
-.resolution-preset-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.resolution-preset-summary {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+.openai-manual-label {
+  display: block;
   font-size: 0.75rem;
-  color: var(--workspace-accent, #e8a271);
   font-weight: 500;
-}
-.resolution-experimental-badge {
-  font-size: 0.6875rem;
-  padding: 1px 6px;
-  border-radius: 999px;
-  border: 1px solid #8a634a;
-  background: #403126;
-  color: #f4c49e;
-}
-.resolution-sub-label {
-  display: block;
-  font-size: 0.75rem;
   color: var(--ui-text-muted, var(--workspace-muted, #aaa398));
-  margin-bottom: 6px;
-}
-.resolution-ratio-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.resolution-pill {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--ui-border-accented, var(--workspace-border, #554f43));
-  background: var(--workspace-surface, #25231f);
-  color: var(--ui-text, #ddd6ca);
-  font-size: 0.75rem;
-  line-height: 1.3;
-  cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
-}
-.resolution-pill:hover {
-  border-color: var(--workspace-accent, #e8a271);
-}
-.resolution-pill.is-active {
-  background: #403126;
-  border-color: var(--workspace-accent, #e8a271);
-  color: #f4c49e;
-  font-weight: 600;
-}
-.resolution-slider-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.resolution-range {
-  width: 100%;
-  accent-color: var(--workspace-accent, #e8a271);
-  cursor: pointer;
-}
-.resolution-range.is-custom {
-  opacity: 0.65;
-}
-.resolution-tier-buttons {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-  gap: 6px;
-}
-.resolution-tier-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 6px 4px;
-  border-radius: 0.375rem;
-  border: 1px solid var(--ui-border, var(--workspace-border, #3a3730));
-  background: var(--workspace-surface, #25231f);
-  color: var(--ui-text, #ddd6ca);
-  cursor: pointer;
-  min-width: 0;
-  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
-}
-.resolution-tier-btn:hover {
-  border-color: var(--workspace-accent, #e8a271);
-}
-.resolution-tier-btn.is-active {
-  background: #403126;
-  border-color: var(--workspace-accent, #e8a271);
-  color: #f4c49e;
-}
-.resolution-tier-btn > span {
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.resolution-tier-btn > small {
-  font-size: 0.625rem;
-  line-height: 1.2;
-  color: var(--ui-text-muted, var(--workspace-muted, #aaa398));
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.resolution-tier-btn.is-active > small {
-  color: #f2dfc0;
-}
-.resolution-manual-field {
-  display: block;
+  margin-bottom: 4px;
 }
 </style>

@@ -1,5 +1,14 @@
 import { z } from 'zod'
 import { CATALOG_IMAGE_MODEL_IDS, CATALOG_IMAGE_DEFINITIONS, CatalogImageSettingsSchema, createCatalogImageDefaults, type CatalogImageModelId } from './catalog-image-models'
+import {
+  DEFAULT_PRESET_ASPECT_RATIO,
+  RESOLUTION_PRESET_ASPECT_RATIOS,
+  getGptImage2Preset,
+  isValidGptImage2Size,
+  type ImageModelPrimaryControls,
+} from './image-resolution-presets'
+
+export { isValidGptImage2Size, type ImageModelPrimaryControls }
 
 export const SUPPORTED_IMAGE_MODEL_IDS = [
   'google/gemini-3.1-flash-image',
@@ -123,26 +132,6 @@ export const Gemini25FlashImageSettingsSchema = GeminiBaseSettingsSchema.extend(
   aspectRatio: z.enum(GEMINI_STANDARD_ASPECT_RATIOS).optional(),
 }).strict()
 export type Gemini25FlashImageSettings = z.infer<typeof Gemini25FlashImageSettingsSchema>
-
-const GPT_IMAGE_2_MIN_PIXELS = 655_360
-const GPT_IMAGE_2_MAX_PIXELS = 8_294_400
-const GPT_IMAGE_2_MAX_EDGE = 3840
-
-export function isValidGptImage2Size(value: string): boolean {
-  const match = /^(\d{2,4})x(\d{2,4})$/.exec(value)
-  if (!match) return false
-  const width = Number(match[1])
-  const height = Number(match[2])
-  const pixels = width * height
-  const ratio = Math.max(width / height, height / width)
-  return width % 16 === 0
-    && height % 16 === 0
-    && width <= GPT_IMAGE_2_MAX_EDGE
-    && height <= GPT_IMAGE_2_MAX_EDGE
-    && ratio <= 3
-    && pixels >= GPT_IMAGE_2_MIN_PIXELS
-    && pixels <= GPT_IMAGE_2_MAX_PIXELS
-}
 
 export const GptImage2SizeSchema = z.string()
   .trim()
@@ -456,6 +445,8 @@ export type ImageModelProfile = {
   supportsTextOutput: boolean
   /** Verified alpha-channel output through this app's current settings and Gateway adapter. */
   supportsTransparentBackground: boolean
+  /** Verified Aspect Ratio, 1K–4K Resolution, and Quality capabilities for the uniform primary controls bar. */
+  primaryControls: ImageModelPrimaryControls
   aspectRatios: readonly string[]
   imageSizes: readonly string[]
   warnings: readonly string[]
@@ -473,12 +464,40 @@ const catalogProfiles = Object.fromEntries(CATALOG_IMAGE_MODEL_IDS.map(id => {
     ...(definition.requiresMask ? {maskMode: 'luminance' as const} : {}),
     supportsTextOutput: false,
     supportsTransparentBackground: definition.supportsTransparentBackground,
+    primaryControls: definition.primaryControls,
     aspectRatios: definition.controls.find(control => control.key === 'aspectRatio')?.options ?? [],
     imageSizes: definition.controls.find(control => control.key === 'size' || control.key === 'resolution')?.options ?? [],
     warnings: definition.warnings,
   }
   return [id, profile]
 })) as Record<CatalogImageModelId, ImageModelProfile>
+
+const OPENAI_LEGACY_QUALITY_OPTIONS = ['auto', 'low', 'medium', 'high'] as const
+const OPENAI_25_QUALITY_OPTIONS = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+const openaiLegacyPrimaryControls: ImageModelPrimaryControls = {
+  aspectRatioMode: 'fixed-sizes',
+  supportedAspectRatios: ['2:3', '1:1', '3:2'],
+  supportsCustomDimensions: false,
+  resolutionMode: 'fixed',
+  supportedResolutionTiers: ['1K'],
+  qualityOptions: OPENAI_LEGACY_QUALITY_OPTIONS,
+}
+const openai25PrimaryControls: ImageModelPrimaryControls = {
+  aspectRatioMode: 'custom-size-presets',
+  supportedAspectRatios: RESOLUTION_PRESET_ASPECT_RATIOS,
+  supportsCustomDimensions: true,
+  resolutionMode: 'selectable',
+  supportedResolutionTiers: ['1K', '2K', '3K', '4K'],
+  qualityOptions: OPENAI_25_QUALITY_OPTIONS,
+}
+const openai2PrimaryControls: ImageModelPrimaryControls = {
+  aspectRatioMode: 'custom-size-presets',
+  supportedAspectRatios: RESOLUTION_PRESET_ASPECT_RATIOS,
+  supportsCustomDimensions: true,
+  resolutionMode: 'selectable',
+  supportedResolutionTiers: ['1K', '2K', '3K', '4K'],
+  qualityOptions: OPENAI_LEGACY_QUALITY_OPTIONS,
+}
 
 export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfile>> = {
   ...catalogProfiles,
@@ -487,6 +506,7 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     provider: 'openai', adapter: 'gateway-image', settingsComponent: 'OpenAiGptImageLegacySettings',
     settingsKind: 'openai-gpt-image-1', lifecycle: 'legacy',
     supportsTransparentBackground: true,
+    primaryControls: openaiLegacyPrimaryControls,
     description: 'OpenAI image generation and editing with fixed sizes, transparency, masks, and up to ten outputs.',
     maxReferenceImages: 16, referenceInputs: ['image'], supportsMask: true, maskMode: 'alpha', supportsTextOutput: false,
     aspectRatios: [], imageSizes: GPT_IMAGE_LEGACY_SIZES,
@@ -497,6 +517,7 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     provider: 'openai', adapter: 'gateway-image', settingsComponent: 'OpenAiGptImageLegacySettings',
     settingsKind: 'openai-gpt-image-1-mini', lifecycle: 'legacy',
     supportsTransparentBackground: true,
+    primaryControls: openaiLegacyPrimaryControls,
     description: 'OpenAI image generation and editing with fixed sizes, transparency, masks, and up to ten outputs.',
     maxReferenceImages: 16, referenceInputs: ['image'], supportsMask: true, maskMode: 'alpha', supportsTextOutput: false,
     aspectRatios: [], imageSizes: GPT_IMAGE_LEGACY_SIZES,
@@ -507,6 +528,7 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     provider: 'openai', adapter: 'gateway-image', settingsComponent: 'OpenAiGptImageLegacySettings',
     settingsKind: 'openai-gpt-image-1.5', lifecycle: 'legacy',
     supportsTransparentBackground: true,
+    primaryControls: openaiLegacyPrimaryControls,
     description: 'OpenAI image generation and editing with fixed sizes, transparency, masks, and up to ten outputs.',
     maxReferenceImages: 16, referenceInputs: ['image'], supportsMask: true, maskMode: 'alpha', supportsTextOutput: false,
     aspectRatios: [], imageSizes: GPT_IMAGE_LEGACY_SIZES,
@@ -522,6 +544,14 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     settingsComponent: 'Gemini31FlashImageSettings',
     settingsKind: 'gemini-3.1-flash-image',
     supportsTransparentBackground: false,
+    primaryControls: {
+      aspectRatioMode: 'aspect-ratio',
+      supportedAspectRatios: GEMINI_ALL_ASPECT_RATIOS,
+      supportsCustomDimensions: false,
+      resolutionMode: 'selectable',
+      supportedResolutionTiers: ['512', '1K', '2K', '4K'],
+      qualityOptions: [],
+    },
     lifecycle: 'recommended',
     description: 'Best general-purpose Gemini image model; supports 512–4K, thinking, and web/image grounding.',
     maxReferenceImages: 14,
@@ -548,6 +578,14 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     settingsComponent: 'Gemini3ProImageSettings',
     settingsKind: 'gemini-3-pro-image',
     supportsTransparentBackground: false,
+    primaryControls: {
+      aspectRatioMode: 'aspect-ratio',
+      supportedAspectRatios: GEMINI_STANDARD_ASPECT_RATIOS,
+      supportsCustomDimensions: false,
+      resolutionMode: 'selectable',
+      supportedResolutionTiers: ['1K', '2K', '4K'],
+      qualityOptions: [],
+    },
     lifecycle: 'current',
     description: 'Premium Gemini model for complex professional assets, text rendering, and high-fidelity edits.',
     maxReferenceImages: 14,
@@ -573,6 +611,14 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     settingsComponent: 'Gemini31FlashLiteImageSettings',
     settingsKind: 'gemini-3.1-flash-lite-image',
     supportsTransparentBackground: false,
+    primaryControls: {
+      aspectRatioMode: 'aspect-ratio',
+      supportedAspectRatios: GEMINI_ALL_ASPECT_RATIOS,
+      supportsCustomDimensions: false,
+      resolutionMode: 'fixed',
+      supportedResolutionTiers: ['1K'],
+      qualityOptions: [],
+    },
     lifecycle: 'current',
     description: 'Lowest-latency, low-cost Gemini image generation and editing; fixed to 1K output.',
     maxReferenceImages: 14,
@@ -599,6 +645,14 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     settingsComponent: 'Gemini25FlashImageSettings',
     settingsKind: 'gemini-2.5-flash-image',
     supportsTransparentBackground: false,
+    primaryControls: {
+      aspectRatioMode: 'aspect-ratio',
+      supportedAspectRatios: GEMINI_STANDARD_ASPECT_RATIOS,
+      supportsCustomDimensions: false,
+      resolutionMode: 'fixed',
+      supportedResolutionTiers: ['1K'],
+      qualityOptions: [],
+    },
     lifecycle: 'legacy',
     lifecycleNote: 'Scheduled to retire October 2, 2026. Prefer Gemini 3.1 Flash Lite or Flash.',
     description: 'Legacy 1024-class Gemini model retained for comparison and reproducibility.',
@@ -625,6 +679,7 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     settingsComponent: 'OpenAiGptImage25Settings',
     settingsKind: 'openai-gpt-image-2.5-sunburst',
     supportsTransparentBackground: true,
+    primaryControls: openai25PrimaryControls,
     lifecycle: 'recommended',
     description: 'OpenAI image generation from text and pictures, focused on precise product edits.',
     maxReferenceImages: 16,
@@ -651,6 +706,7 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     settingsComponent: 'OpenAiGptImage25Settings',
     settingsKind: 'openai-gpt-image-2.5-flare',
     supportsTransparentBackground: true,
+    primaryControls: openai25PrimaryControls,
     lifecycle: 'current',
     description: 'OpenAI image generation and editing from text and pictures, optimized for fast everyday work.',
     maxReferenceImages: 16,
@@ -677,6 +733,7 @@ export const IMAGE_MODEL_PROFILES: Readonly<Record<ImageModelId, ImageModelProfi
     settingsComponent: 'OpenAiGptImage2Settings',
     settingsKind: 'openai-gpt-image-2',
     supportsTransparentBackground: false,
+    primaryControls: openai2PrimaryControls,
     lifecycle: 'current',
     description: 'OpenAI image generation and editing with custom dimensions, masks, and up to ten outputs.',
     maxReferenceImages: 16,
@@ -705,16 +762,18 @@ export function canonicalizeImageModelId(model: string | undefined | null): stri
   return LEGACY_IMAGE_MODEL_ALIASES[model] ?? model
 }
 
+const DEFAULT_OPENAI_CUSTOM_SIZE = getGptImage2Preset(DEFAULT_PRESET_ASPECT_RATIO, '1K').size
+
 export function createDefaultSettings(model: ImageModelId): ImageGenerationSettings {
   switch (model) {
     case 'google/gemini-3.1-flash-image':
-      return Gemini31FlashImageSettingsSchema.parse({kind: 'gemini-3.1-flash-image'})
+      return Gemini31FlashImageSettingsSchema.parse({kind: 'gemini-3.1-flash-image', aspectRatio: DEFAULT_PRESET_ASPECT_RATIO})
     case 'google/gemini-3-pro-image':
-      return Gemini3ProImageSettingsSchema.parse({kind: 'gemini-3-pro-image'})
+      return Gemini3ProImageSettingsSchema.parse({kind: 'gemini-3-pro-image', aspectRatio: DEFAULT_PRESET_ASPECT_RATIO})
     case 'google/gemini-3.1-flash-lite-image':
-      return Gemini31FlashLiteImageSettingsSchema.parse({kind: 'gemini-3.1-flash-lite-image'})
+      return Gemini31FlashLiteImageSettingsSchema.parse({kind: 'gemini-3.1-flash-lite-image', aspectRatio: DEFAULT_PRESET_ASPECT_RATIO})
     case 'google/gemini-2.5-flash-image':
-      return Gemini25FlashImageSettingsSchema.parse({kind: 'gemini-2.5-flash-image'})
+      return Gemini25FlashImageSettingsSchema.parse({kind: 'gemini-2.5-flash-image', aspectRatio: DEFAULT_PRESET_ASPECT_RATIO})
     case 'openai/gpt-image-1':
       return OpenAiGptImage1SettingsSchema.parse({kind: 'openai-gpt-image-1'})
     case 'openai/gpt-image-1-mini':
@@ -722,11 +781,11 @@ export function createDefaultSettings(model: ImageModelId): ImageGenerationSetti
     case 'openai/gpt-image-1.5':
       return OpenAiGptImage15SettingsSchema.parse({kind: 'openai-gpt-image-1.5'})
     case 'openai/gpt-image-2':
-      return OpenAiGptImage2SettingsSchema.parse({kind: 'openai-gpt-image-2'})
+      return OpenAiGptImage2SettingsSchema.parse({kind: 'openai-gpt-image-2', size: DEFAULT_OPENAI_CUSTOM_SIZE})
     case 'openai/gpt-image-2.5-sunburst':
-      return OpenAiGptImage25SunburstSettingsSchema.parse({kind: 'openai-gpt-image-2.5-sunburst'})
+      return OpenAiGptImage25SunburstSettingsSchema.parse({kind: 'openai-gpt-image-2.5-sunburst', size: DEFAULT_OPENAI_CUSTOM_SIZE})
     case 'openai/gpt-image-2.5-flare':
-      return OpenAiGptImage25FlareSettingsSchema.parse({kind: 'openai-gpt-image-2.5-flare'})
+      return OpenAiGptImage25FlareSettingsSchema.parse({kind: 'openai-gpt-image-2.5-flare', size: DEFAULT_OPENAI_CUSTOM_SIZE})
     default:
       return createCatalogImageDefaults(model)
   }

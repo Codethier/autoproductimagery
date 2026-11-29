@@ -1,6 +1,10 @@
 import { z } from "zod";
 import {LegacyPipelineTextConfigSchema, PromptEnhancerConfigSchema} from "./pipeline-text-models";
 import {
+  DEFAULT_PRESET_ASPECT_RATIO,
+  getLocalDimensionPreset,
+} from "./image-resolution-presets";
+import {
   ImageModelIdSchema,
   ImageGenerationSettingsSchema,
   ImagePathSchema,
@@ -395,6 +399,10 @@ export function createPipelineNode<T extends PipelineNodeType>(
     settings: createDefaultSettings(DEFAULT_IMAGE_MODEL_ID),
     saveFormat: DEFAULT_IMAGE_SAVE_FORMAT,
   };
+  const defaultLocalSize = getLocalDimensionPreset(
+    DEFAULT_PRESET_ASPECT_RATIO,
+    "1K",
+  );
   const configs: Record<PipelineNodeType, unknown> = {
     "image-input": {},
     "people-input": {},
@@ -403,10 +411,16 @@ export function createPipelineNode<T extends PipelineNodeType>(
     "static-text": {},
     "generate-image": { ...ai },
     "remove-background": {},
-    crop: {},
-    resize: {},
+    crop: {
+      width: defaultLocalSize.width,
+      height: defaultLocalSize.height,
+    },
+    resize: {
+      width: defaultLocalSize.width,
+      height: defaultLocalSize.height,
+    },
     upscale: { ...ai },
-    expand: { ...ai },
+    expand: { ...ai, aspectRatio: DEFAULT_PRESET_ASPECT_RATIO },
     translate: { ...ai },
     "describe-image": {},
     "prompt-enhancer": {},
