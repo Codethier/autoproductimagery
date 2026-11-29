@@ -100,7 +100,7 @@ async function mount(node: PipelineNode, disabled = false, graph = definition(no
   return {app, tree, events, selected};
 }
 
-test("People Input has its own input palette entry, count summary and on-model template", () => {
+test("People Input has its own input palette entry and count summary", () => {
   const entries = PIPELINE_PALETTE.filter(value => value.type === "people-input");
   assert.equal(entries.length, 1); assert.equal(entries[0]!.group, "Inputs");
   assert.equal(PIPELINE_NODE_LABELS["people-input"], "People Input");
@@ -109,10 +109,7 @@ test("People Input has its own input palette entry, count summary and on-model t
   assert.match(pipelineNodeDescription(person()), /Choose person pictures/);
   assert.match(pipelineNodeDescription(person([photo])), /1 person reference · reused across the batch/);
   assert.match(pipelineNodeDescription(person([photo, secondPhoto])), /2 person references · reused across the batch/);
-  const template = PIPELINE_TEMPLATES.find(value => value.id === "on-model")!.definition();
-  assert.equal(PipelineDefinitionSchema.safeParse(template).success, true);
-  assert.equal(template.nodes.find(value => value.id === "person")?.type, "people-input");
-  assert.ok(template.edges.some(value => value.source === "person" && value.target === "generate" && value.targetPort === "references"));
+  assert.equal(PIPELINE_TEMPLATES.some(value => value.id === "on-model"), false);
 });
 
 test("the actual People Input inspector explains fixed references and renders private bounded photo previews", async () => {

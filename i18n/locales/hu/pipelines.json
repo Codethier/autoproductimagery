@@ -10,9 +10,6 @@
       "savedRuns": "Mentett futtatások",
       "importJson": "JSON importálása",
       "newPipeline": "Új munkafolyamat",
-      "templatesTitle": "Kiindulópontok",
-      "templatesHint": "A sablonokból szerkeszthető, privát másolat készül",
-      "useTemplate": "Sablon használata",
       "yourPipelines": "Munkafolyamataid",
       "searchLabel": "Keresés a mentett munkafolyamatok között",
       "searchPlaceholder": "Munkafolyamatok keresése…",
@@ -25,7 +22,7 @@
       "emptyMatchTitle": "Nincs egyező munkafolyamat",
       "emptyTitle": "Itt kezdődik a saját folyamatod",
       "emptyMatchHint": "Próbálj másik nevet vagy leírást.",
-      "emptyHint": "Válassz egy sablont, vagy építs munkafolyamatot a nulláról.",
+      "emptyHint": "Készíts új munkafolyamatot a nulláról, vagy importálj egyet JSON-ból.",
       "loadMore": "További munkafolyamatok betöltése"
     },
     "editor": {
@@ -251,26 +248,6 @@
       "blank": {
         "name": "Kezdés a nulláról",
         "description": "Kapcsolj össze bemeneteket, eszközöket és kimeneteket a saját munkafolyamatodban."
-      },
-      "productPhoto": {
-        "name": "Termékfotózás",
-        "description": "Minden termék ugyanabba az igényes jelenetbe kerül, képenként külön."
-      },
-      "onModel": {
-        "name": "Modellen viselt kollekció",
-        "description": "Kombináld a termékképeidet egy újrahasználható személyreferenciával."
-      },
-      "cleanCatalog": {
-        "name": "Tiszta katalógus",
-        "description": "Háttéreltávolítás és egységes méretű, átlátszó termékképek előkészítése."
-      },
-      "describeToPrompt": {
-        "name": "Képből kampány",
-        "description": "Írd le az egyes termékeket, javítsd a promptot, majd generálj kampányképet."
-      },
-      "labels": {
-        "productPicture": "Termékkép",
-        "personReference": "Személyreferencia"
       }
     }
   }

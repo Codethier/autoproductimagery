@@ -42,6 +42,8 @@
       "useAsInput": "Use as input",
       "replace": "Replace",
       "removeBackground": "Remove background",
+      "downloadFormatGroup": "Download format and action",
+      "downloadFormat": "Download format",
       "generatedResult": "Generated result",
       "imageBeingEdited": "Image being edited",
       "creating": "Creating your image…",

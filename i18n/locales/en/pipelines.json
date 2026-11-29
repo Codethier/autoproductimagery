@@ -10,9 +10,6 @@
       "savedRuns": "Saved runs",
       "importJson": "Import JSON",
       "newPipeline": "New pipeline",
-      "templatesTitle": "A starting point",
-      "templatesHint": "Templates are editable private copies",
-      "useTemplate": "Use template",
       "yourPipelines": "Your pipelines",
       "searchLabel": "Search saved pipelines",
       "searchPlaceholder": "Search pipelines…",
@@ -25,7 +22,7 @@
       "emptyMatchTitle": "No matching pipelines",
       "emptyTitle": "Your own process starts here",
       "emptyMatchHint": "Try another name or description.",
-      "emptyHint": "Choose a template or build a workflow from scratch.",
+      "emptyHint": "Create a new workflow from scratch or import one from JSON.",
       "loadMore": "Load more pipelines"
     },
     "editor": {
@@ -251,26 +248,6 @@
       "blank": {
         "name": "Start from scratch",
         "description": "Connect inputs, tools and outputs into your own workflow."
-      },
-      "productPhoto": {
-        "name": "Product photography",
-        "description": "Place each product in the same polished scene, one picture at a time."
-      },
-      "onModel": {
-        "name": "On-model collection",
-        "description": "Combine your product pictures with a reusable person reference."
-      },
-      "cleanCatalog": {
-        "name": "Clean catalog",
-        "description": "Remove backgrounds and prepare consistently sized transparent product pictures."
-      },
-      "describeToPrompt": {
-        "name": "Picture to campaign",
-        "description": "Describe each product, enhance the prompt, then generate a campaign picture."
-      },
-      "labels": {
-        "productPicture": "Product picture",
-        "personReference": "Person reference"
       }
     }
   }

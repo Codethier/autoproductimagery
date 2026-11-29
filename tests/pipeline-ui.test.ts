@@ -21,6 +21,7 @@ import {
 import {
   PIPELINE_PALETTE,
   PIPELINE_TEMPLATES,
+  type PipelineTemplate,
 } from "../app/utils/pipelineTemplates.ts";
 import {createGenerationCreditController, initialGenerationCreditState} from '../app/utils/generationCredit.ts';
 import {pipelineRerunUsesCredit, pipelineJobRerunBlockedReason} from '../app/utils/pipelineCredit.ts';
@@ -96,15 +97,77 @@ registerHooks({
 });
 const source =
   "/images/organizations/org/users/alice/objects/product/product.png";
+const productPhotoFixture: PipelineTemplate = {
+  id: "product-photo",
+  nameKey: "pipelines.untitled",
+  descriptionKey: "pipelines.untitled",
+  icon: "i-lucide-camera",
+  definition: () => {
+    const product = createPipelineNode("image-input", "product", { x: 80, y: 140 });
+    product.label = "Product picture";
+    const generate = createPipelineNode("generate-image", "generate", { x: 450, y: 140 });
+    generate.config.prompt = "Create a polished product photograph.";
+    const output = createPipelineNode("output", "output", { x: 820, y: 140 });
+    return {
+      version: 1,
+      nodes: [product, generate, output],
+      edges: [
+        { id: "product_generate_image", source: "product", sourcePort: "image", target: "generate", targetPort: "image" },
+        { id: "generate_output_media", source: "generate", sourcePort: "image", target: "output", targetPort: "media" },
+      ],
+    };
+  },
+};
+const onModelFixture: PipelineTemplate = {
+  id: "on-model",
+  nameKey: "pipelines.templates.blank.name",
+  descriptionKey: "pipelines.templates.blank.description",
+  icon: "i-lucide-contact-round",
+  definition: () => {
+    const base = productPhotoFixture.definition();
+    const person = createPipelineNode("people-input", "person", { x: 80, y: 420 });
+    person.label = "Person reference";
+    return {
+      version: 1,
+      nodes: [...base.nodes, person],
+      edges: [
+        ...base.edges,
+        { id: "person_generate_references", source: "person", sourcePort: "image", target: "generate", targetPort: "references" },
+      ],
+    };
+  },
+};
+const cleanCatalogFixture: PipelineTemplate = {
+  id: "clean-catalog",
+  nameKey: "pipelines.untitled",
+  descriptionKey: "pipelines.untitled",
+  icon: "i-lucide-scissors",
+  definition: () => {
+    const product = createPipelineNode("image-input", "product", { x: 60, y: 140 });
+    const cutout = createPipelineNode("remove-background", "cutout", { x: 370, y: 140 });
+    const resize = createPipelineNode("resize", "resize", { x: 680, y: 140 });
+    resize.config.width = 1600;
+    resize.config.height = 1600;
+    const output = createPipelineNode("output", "output", { x: 990, y: 140 });
+    output.config.format = "png";
+    return {
+      version: 1,
+      nodes: [product, cutout, resize, output],
+      edges: [
+        { id: "product_cutout_image", source: "product", sourcePort: "image", target: "cutout", targetPort: "image" },
+        { id: "cutout_resize_image", source: "cutout", sourcePort: "image", target: "resize", targetPort: "image" },
+        { id: "resize_output_media", source: "resize", sourcePort: "image", target: "output", targetPort: "media" },
+      ],
+    };
+  },
+};
 function saved(): PipelineDTO {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     name: "Product collection",
     description: "One scene for every product",
     revision: 1,
-    definition: PIPELINE_TEMPLATES.find(
-      (value) => value.id === "product-photo",
-    )!.definition(),
+    definition: productPhotoFixture.definition(),
     createdAt: "2026-10-14T00:00:00.000Z",
     updatedAt: "2026-10-14T00:00:00.000Z",
   };
@@ -467,13 +530,15 @@ test("pipeline settings expose saved run history even when compact toolbar contr
     value.app.unmount();
   }
 });
-test("pipeline library renders its own warm design, templates and personal saved workflows", async () => {
+test("pipeline library renders personal saved workflows without default example templates", async () => {
+  const princess = { ...saved(), id: "11111111-1111-4111-8111-111111111112", name: "Princessfashion 9:16" };
   const value = await render(workspace, {}, (state) => {
-    state.pipelines.value = [saved()];
+    state.pipelines.value = [saved(), princess];
   });
-  assert.match(value.html, /Product photography/);
-  assert.match(value.html, /On-model collection/);
+  assert.doesNotMatch(value.html, /A starting point|Product photography|On-model collection|Clean catalog|Picture to campaign/);
   assert.match(value.html, /Product collection/);
+  assert.match(value.html, /Princessfashion 9:16/);
+  assert.match(value.html, /New pipeline/);
   assert.match(value.html, /Import JSON/);
   assert.doesNotMatch(value.html, /pixelcut|Video Studio|API key/i);
 });
@@ -493,7 +558,7 @@ test("graph editing replaces single input connections, rejects type mismatch and
   const value = await mount();
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     s.addNode("static-text", { x: 50, y: 400 });
     const textNode = s.definition.value.nodes.at(-1);
     s.connect(textNode.id, "text", "generate", "prompt");
@@ -542,7 +607,7 @@ test("reselecting an exact connection toggles single and multiple inputs without
   const value = await mount();
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     const nodes = JSON.parse(JSON.stringify(s.definition.value.nodes));
     const original = JSON.parse(JSON.stringify(s.definition.value.edges));
     s.connect("product", "image", "generate", "image");
@@ -579,7 +644,7 @@ test("Delete disconnects the selected node or edge, preserves nodes, and ignores
   const value = await mount();
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     const nodes = JSON.parse(JSON.stringify(s.definition.value.nodes));
     const edges = JSON.parse(JSON.stringify(s.definition.value.edges));
     const key = (extras: any = {}) => ({ key: "Delete", target: { matches: () => false }, preventDefault() {}, ...extras });
@@ -622,7 +687,7 @@ test("Delete disconnects the selected node or edge, preserves nodes, and ignores
 });
 
 test("focused node Delete emits disconnect while its explicit trash action still removes", async () => {
-  const definition = PIPELINE_TEMPLATES[1]!.definition();
+  const definition = productPhotoFixture!.definition();
   const events: string[] = [];
   const value = await render(canvas, {
     definition, selectedId: "generate",
@@ -718,7 +783,7 @@ test("prompt and step-name input events are included in a run snapshot without w
   const value = await mount();
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     s.selectedId.value = "generate";
     await flush();
     findElement(value.tree, "pipeline-generation-prompt")!.props.onInput({
@@ -751,7 +816,7 @@ test("node-run setup includes only connected ancestry and preserves independent 
   const value = await mount();
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     s.addNode("text-input", { x: 20, y: 500 });
     await s.prepareRun("generate");
     assert.deepEqual(
@@ -783,7 +848,7 @@ test('paid pipeline start and run-to-step refuse zero credit with a popup; local
     const env = environment(); env.balance.balance.value = {unlimited: false, actualBalanceUsd: '0', outstandingCount: 0}
     const value = await mount(env)
     try {
-      value.exposed.useTemplate(PIPELINE_TEMPLATES.find(template => template.id === 'product-photo'))
+      value.exposed.useTemplate(productPhotoFixture)
       await value.exposed.prepareRun(target); value.exposed.batchImages.value = [source]
       assert.equal(value.exposed.canStart.value, true)
       await value.exposed.startRun()
@@ -794,7 +859,7 @@ test('paid pipeline start and run-to-step refuse zero credit with a popup; local
   const env = environment(); env.balance.balance.value = {unlimited: false, actualBalanceUsd: '-0.01', outstandingCount: 0}
   const value = await mount(env)
   try {
-    value.exposed.useTemplate(PIPELINE_TEMPLATES.find(template => template.id === 'clean-catalog'))
+    value.exposed.useTemplate(cleanCatalogFixture)
     await value.exposed.prepareRun(); value.exposed.batchImages.value = [source]
     await value.exposed.startRun()
     assert.equal(env.calls.some((call: any) => call.url.endsWith('/runs') && call.options.method === 'POST'), true)
@@ -806,7 +871,7 @@ test('pipeline retry uses the saved run and paid descendants even when the curre
   const env = environment(); env.balance.balance.value = {unlimited: false, actualBalanceUsd: '0', outstandingCount: 0}
   const value = await mount(env)
   try {
-    value.exposed.useTemplate(PIPELINE_TEMPLATES.find(template => template.id === 'clean-catalog'))
+    value.exposed.useTemplate(cleanCatalogFixture)
     const original = run(); original.status = 'failed'; original.items[0]!.steps.forEach(step => {step.status = 'failed'})
     value.exposed.activeRun.value = original
     const inputStep = original.items[0]!.steps.find(step => step.type === 'image-input')!
@@ -821,7 +886,7 @@ test('completed job rerun uses live credit and saved model nodes instead of the 
     const env = environment(); env.balance.balance.value = {unlimited: false, actualBalanceUsd: credit, outstandingCount: 0};
     const value = await mount(env);
     try {
-      value.exposed.useTemplate(PIPELINE_TEMPLATES.find(template => template.id === 'clean-catalog'));
+      value.exposed.useTemplate(cleanCatalogFixture);
       const original = completedRun(); value.exposed.activeRun.value = original;
       await value.exposed.rerunJob(original.items[0]!.id);
       assert.equal(env.calls.some((call: any) => call.url.endsWith('/rerun')), false);
@@ -840,11 +905,11 @@ test('local-only reruns have no balance check; positive and Unlimited paid rerun
     try {
       const original = completedRun();
       if (mode === 'free') {
-        const template = PIPELINE_TEMPLATES.find(template => template.id === 'clean-catalog')!.definition();
+        const template = cleanCatalogFixture!.definition();
         original.definition = template;
         original.items[0]!.steps = template.nodes.map((node, index) => ({...original.items[0]!.steps[0]!, id: `55555555-5555-4555-8555-${String(index).padStart(12, '0')}`, nodeId: node.id, type: node.type}));
       }
-      value.exposed.useTemplate(PIPELINE_TEMPLATES.find(template => template.id === 'clean-catalog'));
+      value.exposed.useTemplate(cleanCatalogFixture);
       value.exposed.activeRun.value = original; value.exposed.runMode.value = 'results';
       await value.exposed.rerunJob(original.items[0]!.id);
       const call = env.calls.find((call: any) => call.url.endsWith('/rerun'))!;
@@ -938,7 +1003,7 @@ test('an authoritative pipeline 402 and a background exhausted step show a dedup
   })
   const value = await mount(env)
   try {
-    value.exposed.useTemplate(PIPELINE_TEMPLATES.find(template => template.id === 'product-photo'))
+    value.exposed.useTemplate(productPhotoFixture)
     await value.exposed.prepareRun(); value.exposed.batchImages.value = [source]
     await value.exposed.startRun()
     assert.equal(env.credit.open.value, true); assert.equal(value.exposed.runError.value, '')
@@ -992,7 +1057,7 @@ test('a committed run survives an unavailable wake and transient progress failur
   const value = await mount(env);
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]); await s.prepareRun(); s.batchImages.value = [source];
+    s.useTemplate(productPhotoFixture); await s.prepareRun(); s.batchImages.value = [source];
     await s.startRun();
     assert.equal(s.activeRun.value.id, queued.id);
     assert.equal(s.activeRun.value.status, 'queued');
@@ -1052,7 +1117,7 @@ test("uncertain run submission reuses one idempotency key and does not duplicate
   const value = await mount(env);
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     await s.prepareRun();
     s.batchImages.value = [source];
     await s.startRun();
@@ -1209,14 +1274,14 @@ test("a late save cannot overwrite a newly imported or template draft", async ()
   const value = await mount(env);
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     const pending = s.save();
-    s.useTemplate(PIPELINE_TEMPLATES[2]);
+    s.useTemplate(onModelFixture);
     resolveSave({ pipeline: saved() });
     await pending;
     await flush();
     assert.equal(s.pipeline.value, null);
-    assert.equal(s.name.value, "On-model collection");
+    assert.equal(s.name.value, "Start from scratch");
     assert.equal(
       s.definition.value.nodes.some((node: any) => node.id === "person"),
       true,
@@ -1290,7 +1355,7 @@ test("late list and run responses cannot repopulate another account or its priva
   const value = await mount(env);
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     s.openPicker("generate", "referenceImages", [source], 4);
     env.account.epoch.value++;
     env.account.identity.value = "org.bob";
@@ -1309,7 +1374,7 @@ test("private pickers reject external URLs and deduplicate canonical pictures be
   const value = await mount();
   try {
     const s = value.exposed;
-    s.useTemplate(PIPELINE_TEMPLATES[1]);
+    s.useTemplate(productPhotoFixture);
     s.openPicker("generate", "referenceImages", [], 2);
     s.confirmPicker([
       "https://example.org/a.png",
@@ -1468,7 +1533,7 @@ test('run setup, result columns, expanded details and retry options follow saved
   assert.deepEqual(retryUi.exposed.retryIds.value, ['output', 'generate', 'product'].map(id => retryFixture.items[0]!.steps.find(step => step.nodeId === id)!.id));
   const workspaceUi = await mount();
   try {
-    workspaceUi.exposed.useTemplate(PIPELINE_TEMPLATES.find(template => template.id === 'product-photo'));
+    workspaceUi.exposed.useTemplate(productPhotoFixture);
     workspaceUi.exposed.definition.value = structuredClone(fixture.definition); await workspaceUi.exposed.prepareRun();
     assert.deepEqual(workspaceUi.exposed.executionNodes.value.map((node: any) => node.id), ['output', 'generate', 'product']);
     assert.equal(workspaceUi.exposed.batchInput.value, 'product');
@@ -1527,4 +1592,27 @@ test("oversized archives keep individual downloads and show the concrete archive
   assert.doesNotMatch(value.html, /Download all/);
   assert.match(value.html, /200-picture or 256 MB archive limit/);
   assert.match(value.html, /Download original/);
+});
+test("resize and crop node properties render 9:16-first 1K–4K presets and apply exact dimensions", async () => {
+  const resizeNode = createPipelineNode("resize", "resize", { x: 200, y: 120 });
+  const def = { version: 1 as const, nodes: [resizeNode], edges: [] };
+  const rendered = await render(properties, { node: resizeNode, definition: def, models: [] });
+  assert.match(rendered.html, /Resolution preset \(1K–4K\)/);
+  assert.match(rendered.html, /9:16/);
+  assert.match(rendered.html, /type="range"/);
+  assert.match(rendered.html, /4K/);
+  assert.match(rendered.html, /1024×1024/);
+  const portraitResize = createPipelineNode("resize", "resize-portrait", { x: 200, y: 120 });
+  portraitResize.config.width = 2160;
+  portraitResize.config.height = 3840;
+  const renderedPortrait = await render(properties, {
+    node: portraitResize,
+    definition: { version: 1 as const, nodes: [portraitResize], edges: [] },
+    models: [],
+  });
+  assert.match(renderedPortrait.html, /9:16 · 4K/);
+  assert.match(renderedPortrait.html, /720×1280/);
+  assert.match(renderedPortrait.html, /1440×2560/);
+  assert.match(renderedPortrait.html, /1728×3072/);
+  assert.match(renderedPortrait.html, /2160×3840/);
 });

@@ -101,20 +101,6 @@ export const PIPELINE_TEMPLATE_ENGLISH: Record<string, string> = {
   "pipelines.templates.blank.name": "Start from scratch",
   "pipelines.templates.blank.description":
     "Connect inputs, tools and outputs into your own workflow.",
-  "pipelines.templates.productPhoto.name": "Product photography",
-  "pipelines.templates.productPhoto.description":
-    "Place each product in the same polished scene, one picture at a time.",
-  "pipelines.templates.onModel.name": "On-model collection",
-  "pipelines.templates.onModel.description":
-    "Combine your product pictures with a reusable person reference.",
-  "pipelines.templates.cleanCatalog.name": "Clean catalog",
-  "pipelines.templates.cleanCatalog.description":
-    "Remove backgrounds and prepare consistently sized transparent product pictures.",
-  "pipelines.templates.describeToPrompt.name": "Picture to campaign",
-  "pipelines.templates.describeToPrompt.description":
-    "Describe each product, enhance the prompt, then generate a campaign picture.",
-  "pipelines.templates.labels.productPicture": "Product picture",
-  "pipelines.templates.labels.personReference": "Person reference",
 };
 
 function english(key: string, params: Record<string, unknown> = {}) {
@@ -297,13 +283,6 @@ function node<T extends PipelineNodeType>(
   value.label = pipelineNodeLabel(type, t);
   return value;
 }
-function base(t?: PipelineTranslate) {
-  const input = node("image-input", "product", { x: 80, y: 140 }, t);
-  input.label = text(t, "pipelines.templates.labels.productPicture");
-  const generation = node("generate-image", "generate", { x: 450, y: 140 }, t);
-  const output = node("output", "output", { x: 820, y: 140 }, t);
-  return { input, generation, output };
-}
 function template(
   id: string,
   key: string,
@@ -327,79 +306,4 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
     ],
     edges: [edge("product", "output", "media")],
   })),
-  template("product-photo", "productPhoto", "i-lucide-camera", (t) => {
-    const { input, generation, output } = base(t);
-    generation.config.prompt =
-      "Create a polished product photograph of the exact product shown in the input picture. Preserve its shape, details and colors. Use a warm neutral studio backdrop with natural light and a subtle contact shadow.";
-    return {
-      version: 1,
-      nodes: [input, generation, output],
-      edges: [
-        edge("product", "generate", "image"),
-        edge("generate", "output", "media"),
-      ],
-    };
-  }),
-  template("on-model", "onModel", "i-lucide-contact-round", (t) => {
-    const { input, generation, output } = base(t);
-    const person = node("people-input", "person", { x: 80, y: 420 }, t);
-    person.label = text(t, "pipelines.templates.labels.personReference");
-    generation.config.prompt =
-      "Photograph the adult person in the reference wearing the exact clothing item in the product picture. Preserve the person’s facial identity and the clothing’s color, pattern, cut and details. A natural fashion studio photograph, full body, neutral background.";
-    return {
-      version: 1,
-      nodes: [input, person, generation, output],
-      edges: [
-        edge("product", "generate", "image"),
-        edge("person", "generate", "references"),
-        edge("generate", "output", "media"),
-      ],
-    };
-  }),
-  template("clean-catalog", "cleanCatalog", "i-lucide-scissors", (t) => {
-    const input = node("image-input", "product", { x: 60, y: 140 }, t);
-    const clean = node("remove-background", "cutout", { x: 370, y: 140 }, t);
-    const resize = node("resize", "resize", { x: 680, y: 140 }, t);
-    const output = node("output", "output", { x: 990, y: 140 }, t);
-    resize.config.width = 1600;
-    resize.config.height = 1600;
-    output.config.format = "png";
-    return {
-      version: 1,
-      nodes: [input, clean, resize, output],
-      edges: [
-        edge("product", "cutout", "image"),
-        edge("cutout", "resize", "image"),
-        edge("resize", "output", "media"),
-      ],
-    };
-  }),
-  template(
-    "describe-to-prompt",
-    "describeToPrompt",
-    "i-lucide-wand-sparkles",
-    (t) => {
-      const { input, generation, output } = base(t);
-      generation.position = { x: 1040, y: 140 };
-      output.position = { x: 1370, y: 140 };
-      const describe = node("describe-image", "describe", { x: 400, y: 140 }, t);
-      describe.config.prompt =
-        "Describe this product precisely: its materials, color, shape and distinguishing details.";
-      const enhance = node("prompt-enhancer", "enhance", { x: 720, y: 140 }, t);
-      enhance.config.systemPrompt =
-        "Create a detailed product photography prompt from the supplied product description. Preserve the exact product. Use natural studio lighting, a warm neutral background and a refined composition.";
-      generation.config.prompt = "";
-      return {
-        version: 1,
-        nodes: [input, describe, enhance, generation, output],
-        edges: [
-          edge("product", "describe", "image"),
-          edge("describe", "enhance", "text", "text"),
-          edge("enhance", "generate", "prompt", "text"),
-          edge("product", "generate", "image"),
-          edge("generate", "output", "media"),
-        ],
-      };
-    },
-  ),
 ];

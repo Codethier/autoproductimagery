@@ -1,6 +1,6 @@
 import { createError, getHeader, getQuery, send, setHeader, setResponseStatus } from "h3"
 import {imagePathFromRequestUrl} from '../../utils/imageServingPath'
-import {parseImagePreviewSize} from '../../utils/imageDeliveryPolicy'
+import {contentDispositionAttachment, parseImageDeliveryOptions} from '../../utils/imageDeliveryPolicy'
 
 export default defineEventHandler(async (event) => {
     // Errors and unauthorized responses must never inherit a reusable private image response.
@@ -14,15 +14,21 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 400, statusMessage: "Missing image path" })
     }
     const imagePath = imagePathFromRequestUrl(event.node.req.url ?? event.path)
-    const preview = parseImagePreviewSize(getQuery(event))
+    const {preview, format} = parseImageDeliveryOptions(getQuery(event))
     const imageFs = await useUserFS(actor)
-    const image = await imageFs.getImageForDelivery(imagePath, preview, getHeader(event, 'if-none-match'))
+    const ifNoneMatch = getHeader(event, 'if-none-match')
+    const image = format
+        ? await imageFs.getImageForDelivery(imagePath, preview, ifNoneMatch, format)
+        : await imageFs.getImageForDelivery(imagePath, preview, ifNoneMatch)
     setHeader(event, "cache-control", "private, no-cache, must-revalidate")
     setHeader(event, "etag", image.etag)
     setHeader(event, "x-content-type-options", "nosniff")
     if (image.notModified) {
         setResponseStatus(event, 304)
         return send(event)
+    }
+    if (format && image.downloadName) {
+        setHeader(event, "content-disposition", contentDispositionAttachment(image.downloadName))
     }
     setHeader(event, "content-type", image.mimeType)
     setHeader(event, "content-length", image.buffer.byteLength)

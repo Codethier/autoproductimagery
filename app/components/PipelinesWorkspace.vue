@@ -1471,31 +1471,6 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </header>
-      <section class="pipeline-template-section">
-        <div class="pipeline-section-heading">
-          <h2>{{ t("pipelines.library.templatesTitle") }}</h2>
-          <span>{{ t("pipelines.library.templatesHint") }}</span>
-        </div>
-        <div class="pipeline-template-grid">
-          <button
-            v-for="template in PIPELINE_TEMPLATES.slice(1)"
-            :key="template.id"
-            type="button"
-            class="pipeline-template-card"
-            @click="useTemplate(template)"
-          >
-            <span class="pipeline-template-icon"
-              ><UIcon :name="template.icon" /></span
-            ><span class="pipeline-template-trail"
-              ><i /><i /><i /><UIcon name="i-lucide-arrow-right" /></span
-            ><strong>{{ t(template.nameKey) }}</strong>
-            <p>{{ t(template.descriptionKey) }}</p>
-            <span class="pipeline-template-open"
-              >{{ t("pipelines.library.useTemplate") }} <UIcon name="i-lucide-arrow-up-right"
-            /></span>
-          </button>
-        </div>
-      </section>
       <section class="pipeline-personal-section">
         <div class="pipeline-section-heading">
           <h2>
@@ -2460,9 +2435,6 @@ onBeforeUnmount(() => {
 .pipeline-secondary:hover {
   border-color: #776b59;
 }
-.pipeline-template-section {
-  margin-top: 50px;
-}
 .pipeline-section-heading {
   display: flex;
   align-items: center;
@@ -2489,94 +2461,6 @@ onBeforeUnmount(() => {
 .pipeline-section-heading > span {
   font-size: 10px;
   color: var(--workspace-muted);
-}
-.pipeline-template-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.pipeline-template-card {
-  border: 1px solid var(--workspace-border);
-  background: var(--workspace-surface);
-  border-radius: 15px;
-  text-align: left;
-  padding: 22px;
-  position: relative;
-  overflow: hidden;
-  transition:
-    border-color 0.15s,
-    transform 0.15s;
-}
-.pipeline-template-card:hover {
-  border-color: #9b7753;
-  transform: translateY(-2px);
-}
-.pipeline-template-icon {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: #41342a;
-  color: var(--workspace-accent);
-  margin-bottom: 34px;
-}
-.pipeline-template-icon .iconify {
-  width: 19px;
-  height: 19px;
-}
-.pipeline-template-trail {
-  position: absolute;
-  right: 20px;
-  top: 35px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  opacity: 0.5;
-}
-.pipeline-template-trail i {
-  width: 15px;
-  height: 21px;
-  border: 1px solid #9d8060;
-  border-radius: 4px;
-  position: relative;
-}
-.pipeline-template-trail i + i:before {
-  content: "";
-  position: absolute;
-  left: -9px;
-  top: 9px;
-  width: 8px;
-  border-top: 1px solid #9d8060;
-}
-.pipeline-template-trail .iconify {
-  width: 12px;
-  height: 12px;
-  color: #bd9a72;
-}
-.pipeline-template-card > strong {
-  font-size: 13px;
-  letter-spacing: -0.2px;
-  font-weight: 500;
-}
-.pipeline-template-card > p {
-  font-size: 10px;
-  line-height: 1.8;
-  color: var(--workspace-muted);
-  margin-top: 10px;
-  min-height: 54px;
-}
-.pipeline-template-open {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #e1b792;
-  font-size: 9px;
-  margin-top: 22px;
-}
-.pipeline-template-open .iconify {
-  width: 12px;
-  height: 12px;
 }
 .pipeline-personal-section {
   margin-top: 47px;
@@ -3214,12 +3098,6 @@ onBeforeUnmount(() => {
   .pipeline-library {
     padding: 38px 30px;
   }
-  .pipeline-template-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pipeline-template-card > p {
-    min-height: 36px;
-  }
   .pipeline-saved-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3239,36 +3117,8 @@ onBeforeUnmount(() => {
   .pipeline-library h1 {
     font-size: 32px;
   }
-  .pipeline-template-section {
-    margin-top: 37px;
-  }
-  .pipeline-template-grid {
-    gap: 11px;
-  }
-  .pipeline-template-card {
-    padding: 17px;
-  }
-  .pipeline-template-card > strong {
-    font-size: 12px;
-  }
-  .pipeline-template-trail {
-    display: none;
-  }
   .pipeline-section-heading > span {
     display: none;
-  }
-  .pipeline-template-icon {
-    margin-bottom: 25px;
-    width: 32px;
-    height: 32px;
-  }
-  .pipeline-template-icon .iconify {
-    width: 17px;
-    height: 17px;
-  }
-  .pipeline-template-card > p {
-    font-size: 9px;
-    min-height: 49px;
   }
   .pipeline-saved-grid {
     grid-template-columns: 1fr;
@@ -3369,12 +3219,6 @@ onBeforeUnmount(() => {
   }
 }
 @media (max-width: 390px) {
-  .pipeline-template-grid {
-    grid-template-columns: 1fr;
-  }
-  .pipeline-template-card > p {
-    min-height: 0;
-  }
   .pipeline-search {
     width: 145px;
   }

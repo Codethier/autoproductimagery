@@ -19,6 +19,16 @@ import {
   isNewImageModel,
   orderImageModels,
 } from "../../schemas/image-model-discovery";
+import {
+  DEFAULT_PRESET_ASPECT_RATIO,
+  LOCAL_DIMENSION_PRESETS,
+  RESOLUTION_PRESET_ASPECT_RATIOS,
+  RESOLUTION_TIERS,
+  findLocalDimensionPreset,
+  getLocalDimensionPreset,
+  type ResolutionPresetAspectRatio,
+  type ResolutionTier,
+} from "../../schemas/image-resolution-presets";
 import { BACKGROUND_REMOVAL_MODELS } from "../../schemas/background-removal-models";
 import {
   PIPELINE_TEXT_MODEL_IDS,
@@ -273,10 +283,46 @@ function removeImage(
     if (parsed.success) emit("update", parsed.data);
   }
 }
+const localPresetMatch = computed(() =>
+  props.node.type === "crop" || props.node.type === "resize"
+    ? findLocalDimensionPreset(props.node.config.width, props.node.config.height)
+    : undefined,
+);
+const localPresetRatio = ref<ResolutionPresetAspectRatio>(
+  localPresetMatch.value?.aspectRatio ?? DEFAULT_PRESET_ASPECT_RATIO,
+);
+const localRatioPresets = computed(() => LOCAL_DIMENSION_PRESETS[localPresetRatio.value]);
+const localPresetSliderValue = computed(() =>
+  localPresetMatch.value ? RESOLUTION_TIERS.indexOf(localPresetMatch.value.tier) + 1 : 1,
+);
+function applyLocalPreset(
+  ratio: ResolutionPresetAspectRatio,
+  tier: ResolutionTier,
+) {
+  if (props.disabled) return;
+  const chosen = getLocalDimensionPreset(ratio, tier);
+  updateNode({ width: chosen.width, height: chosen.height });
+}
+function selectLocalRatio(ratio: ResolutionPresetAspectRatio) {
+  localPresetRatio.value = ratio;
+  if (localPresetMatch.value) {
+    applyLocalPreset(ratio, localPresetMatch.value.tier);
+  }
+}
+function onLocalPresetSlider(event: Event) {
+  const step = Number((event.target as HTMLInputElement).value);
+  const tier = RESOLUTION_TIERS[step - 1];
+  if (tier) applyLocalPreset(localPresetRatio.value, tier);
+}
 watch(
   () => props.node,
-  (node) => {
+  (node, previous) => {
     draftNode.value = node;
+    if (node.type === "crop" || node.type === "resize") {
+      const matched = findLocalDimensionPreset(node.config.width, node.config.height);
+      if (matched) localPresetRatio.value = matched.aspectRatio;
+      else if (node.id !== previous?.id) localPresetRatio.value = DEFAULT_PRESET_ASPECT_RATIO;
+    }
   },
   { flush: "sync" },
 );
@@ -693,7 +739,69 @@ watch(
           </p></template
         >
         <template v-if="node.type === 'crop' || node.type === 'resize'"
-          ><div class="pipeline-field-grid">
+          ><div class="pipeline-dimension-presets">
+            <div class="pipeline-preset-header">
+              <span class="pipeline-label">{{ t("pipelineEditor.properties.resolutionPreset") }}</span>
+              <span class="pipeline-preset-summary">
+                {{
+                  localPresetMatch
+                    ? `${localPresetMatch.aspectRatio} · ${localPresetMatch.tier}`
+                    : t("pipelineEditor.properties.customDimensions")
+                }}
+              </span>
+            </div>
+            <div
+              class="pipeline-preset-ratios"
+              role="group"
+              :aria-label="t('pipelineEditor.properties.aspectRatio')"
+            >
+              <button
+                v-for="ratio in RESOLUTION_PRESET_ASPECT_RATIOS"
+                :key="ratio"
+                type="button"
+                class="pipeline-preset-pill"
+                :class="{ 'is-active': localPresetRatio === ratio }"
+                :aria-pressed="localPresetRatio === ratio"
+                :disabled="disabled"
+                @click="selectLocalRatio(ratio)"
+              >
+                {{ ratio }}
+              </button>
+            </div>
+            <input
+              type="range"
+              class="pipeline-range"
+              :class="{ 'is-custom': !localPresetMatch }"
+              min="1"
+              max="4"
+              step="1"
+              :value="localPresetSliderValue"
+              :disabled="disabled"
+              :aria-label="t('pipelineEditor.properties.resolutionPreset')"
+              :aria-valuetext="localPresetMatch ? `${localPresetMatch.tier} (${localPresetMatch.width}×${localPresetMatch.height})` : `${node.config.width}×${node.config.height}`"
+              @input="onLocalPresetSlider"
+            />
+            <div
+              class="pipeline-preset-tiers"
+              role="group"
+              :aria-label="t('pipelineEditor.properties.resolutionPreset')"
+            >
+              <button
+                v-for="tier in RESOLUTION_TIERS"
+                :key="tier"
+                type="button"
+                class="pipeline-preset-tier"
+                :class="{ 'is-active': localPresetMatch?.tier === tier && localPresetMatch?.aspectRatio === localPresetRatio }"
+                :aria-pressed="localPresetMatch?.tier === tier && localPresetMatch?.aspectRatio === localPresetRatio"
+                :disabled="disabled"
+                @click="applyLocalPreset(localPresetRatio, tier)"
+              >
+                <span>{{ tier }}</span>
+                <small>{{ localRatioPresets[tier].width }}×{{ localRatioPresets[tier].height }}</small>
+              </button>
+            </div>
+          </div>
+          <div class="pipeline-field-grid">
             <div>
               <label class="pipeline-label" for="pipeline-width"
                 >{{ t("pipelineEditor.properties.width") }}</label
@@ -1360,6 +1468,95 @@ textarea.pipeline-input {
 }
 .pipeline-model-settings[open] summary {
   margin-bottom: 16px;
+}
+.pipeline-model-settings :deep(.grid) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pipeline-dimension-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 9px;
+  padding: 10px;
+  margin-top: 12px;
+  background: var(--workspace-bg);
+}
+.pipeline-preset-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pipeline-preset-header .pipeline-label {
+  margin: 0;
+}
+.pipeline-preset-summary {
+  font-size: 9px;
+  color: var(--workspace-accent);
+  font-weight: 550;
+}
+.pipeline-preset-ratios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pipeline-preset-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--workspace-border);
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  font-size: 9px;
+  cursor: pointer;
+}
+.pipeline-preset-pill:hover:not(:disabled) {
+  border-color: var(--workspace-accent);
+}
+.pipeline-preset-pill.is-active {
+  background: #403126;
+  border-color: var(--workspace-accent);
+  color: #f4c49e;
+  font-weight: 600;
+}
+.pipeline-preset-tiers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.pipeline-preset-tier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 7px;
+  border: 1px solid var(--workspace-border);
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  cursor: pointer;
+}
+.pipeline-preset-tier:hover:not(:disabled) {
+  border-color: var(--workspace-accent);
+}
+.pipeline-preset-tier.is-active {
+  background: #403126;
+  border-color: var(--workspace-accent);
+  color: #f4c49e;
+}
+.pipeline-preset-tier > span {
+  font-size: 10px;
+  font-weight: 600;
+}
+.pipeline-preset-tier > small {
+  font-size: 8.5px;
+  color: var(--workspace-muted);
+}
+.pipeline-preset-tier.is-active > small {
+  color: #f2dfc0;
+}
+.pipeline-range.is-custom {
+  opacity: 0.65;
 }
 .pipeline-field-grid {
   display: grid;

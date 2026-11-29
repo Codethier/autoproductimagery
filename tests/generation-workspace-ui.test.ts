@@ -27,7 +27,7 @@ registerHooks({
     if (url === formUrl || (url.startsWith(settingsDirectory) && url.endsWith('.vue'))) {
       const filename = fileURLToPath(url)
       let source = readFileSync(filename, 'utf8')
-      if (url === formUrl) source = source.replace('</script>', 'defineExpose({ submit, uploadFiles, loadMoreHistory, sourceImages, data, pickerKind, confirmPicker, previewOutput, previewResult, recentImages, canSubmit, prompt, pendingGenerations, activeGenerationCount, errorMsg, uploading, displayedHistory, historyOpen, confirmedHistory, backgroundRemovalSources, openBackgroundRemoval, useCutout, openPeoplePicker, peoplePickerOpen, peoplePickerSelection, confirmPeople, sharedReferenceAllowance })\n</script>')
+      if (url === formUrl) source = source.replace('</script>', 'defineExpose({ submit, uploadFiles, loadMoreHistory, sourceImages, data, pickerKind, confirmPicker, previewOutput, previewResult, recentImages, canSubmit, prompt, pendingGenerations, activeGenerationCount, errorMsg, uploading, displayedHistory, historyOpen, confirmedHistory, backgroundRemovalSources, openBackgroundRemoval, useCutout, openPeoplePicker, peoplePickerOpen, peoplePickerSelection, confirmPeople, sharedReferenceAllowance, editDownloadFormat, setEditDownloadFormat })\n</script>')
       const { descriptor } = parse(source, { filename })
       const compiled = compileScript(descriptor, { id: filename, inlineTemplate: true })
       const nuxtServices = url === formUrl ? `
@@ -98,7 +98,7 @@ async function renderWorkspace(mode: 'edit' | 'batch', overrides: Partial<Store>
 }
 
 function registerUiPrimitives(app: ReturnType<typeof createSSRApp>) {
-  app.component('UButton', { props: ['disabled'], setup: (props: any, { slots }: any) => () => h('button', { disabled: props.disabled }, slots.default?.()) })
+  app.component('UButton', { props: ['disabled', 'href', 'download'], setup: (props: any, { slots }: any) => () => h(props.href ? 'a' : 'button', { disabled: props.disabled, href: props.href, download: props.download }, slots.default?.()) })
   app.component('UTextarea', { props: ['modelValue'], setup: (props: any) => () => h('textarea', props.modelValue) })
   app.component('USelect', { props: ['items', 'modelValue'], setup: (props: any) => () => h('select', props.items.map((item: any) => h('option', { value: item.value, selected: item.value === props.modelValue }, item.label))) })
   app.component('UCheckbox', { props: ['label'], setup: (props: any) => () => h('label', [h('input', { type: 'checkbox' }), props.label]) })
@@ -658,6 +658,46 @@ test('late upload and paginated history results are discarded after an account s
   } finally {
     responses.forEach(resolve => resolve({savedFiles: [], failed: [], count: 0, items: []}))
     await Promise.all([upload, history])
+    mounted.app.unmount()
+    ;(globalThis as any).window = previousWindow
+  }
+})
+
+test('single-image editor lets users choose WebP or PNG download format and scopes the choice per account', async () => {
+  const edit = await renderWorkspace('edit', {editSource: '/images/product.webp'})
+  assert.match(edit.html, /class="studio-download-format"/)
+  assert.match(edit.html, /href="\/api\/data\/images\/product\.webp\?format=webp"/)
+  assert.match(edit.html, /download="product\.webp"/)
+
+  const batch = await renderWorkspace('batch', {inputImages: ['/images/product.webp']})
+  assert.doesNotMatch(batch.html, /class="studio-download-format"/)
+
+  const storage = new Map<string, string>()
+  const previousWindow = (globalThis as any).window
+  const mounted = await mountWorkspace('edit', edit.environment)
+  ;(globalThis as any).window = {
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => { storage.set(k, v) },
+    },
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }
+  try {
+    mounted.exposed.setEditDownloadFormat('png')
+    await nextTick()
+    const link = () => descendants(mounted.rootNode).find(node => node.tag === 'a' && typeof node.props.download === 'string')!
+    assert.equal(link().props.href, '/api/data/images/product.webp?format=png')
+    assert.equal(link().props.download, 'product.png')
+    assert.equal(storage.get('autoproductimagery.edit-download-format.v1.org.alice'), 'png')
+
+    // Account switch resets to default WebP rather than leaking Alice's preference.
+    edit.environment.account.identity.value = 'org.bob'
+    await nextTick()
+    assert.equal(mounted.exposed.editDownloadFormat.value, 'webp')
+    assert.equal(link().props.href, '/api/data/images/product.webp?format=webp')
+    assert.equal(link().props.download, 'product.webp')
+  } finally {
     mounted.app.unmount()
     ;(globalThis as any).window = previousWindow
   }

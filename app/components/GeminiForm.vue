@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {imageDownloadUrl, imagePreviewUrl, type ImagePreviewSize} from '../utils/imageDelivery'
+import {imageDownloadFilename, imageDownloadUrl, imagePreviewUrl, type ImageDownloadFormat, type ImagePreviewSize} from '../utils/imageDelivery'
 import type { Component } from 'vue'
 import type { SelectableFile } from '../../schemas/main.dto'
 import { buildComposerRequest, ComposerValidationError, composerSources, imageName, type GenerationComposerMode, type PendingGeneration } from '../utils/generationComposer'
@@ -48,6 +48,42 @@ const isEdit = computed(() => props.mode === 'edit')
 const hasSources = computed(() => sourceImages.value.length > 0)
 const { favouriteModelIds, favouriteSet, persistent: favouritesPersistent, ready: favouritesReady, toggleFavourite } = useImageModelFavourites()
 const { saveFormat, setSaveFormat } = useImageSaveFormat()
+const EDIT_DOWNLOAD_FORMAT_KEY = 'autoproductimagery.edit-download-format.v1'
+const editDownloadFormat = ref<ImageDownloadFormat>('webp')
+const editDownloadFormatReady = ref(false)
+const editDownloadStorageKey = computed(() => `${EDIT_DOWNLOAD_FORMAT_KEY}.${account.identity.value || 'signed-out'}`)
+function parseEditDownloadFormat(raw: string | null | undefined): ImageDownloadFormat {
+  return raw === 'png' ? 'png' : 'webp'
+}
+function loadEditDownloadFormat() {
+  if (typeof window === 'undefined') return
+  try { editDownloadFormat.value = parseEditDownloadFormat(window.localStorage.getItem(editDownloadStorageKey.value)) }
+  catch { editDownloadFormat.value = 'webp' }
+}
+function setEditDownloadFormat(value: ImageDownloadFormat) {
+  editDownloadFormat.value = value
+  if (!editDownloadFormatReady.value || typeof window === 'undefined') return
+  try { window.localStorage.setItem(editDownloadStorageKey.value, value) } catch {}
+}
+function onDownloadFormatChange(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  if (value === 'webp' || value === 'png') setEditDownloadFormat(value)
+}
+function onDownloadFormatStorage(event: StorageEvent) {
+  if (event.key === editDownloadStorageKey.value || event.key === null) loadEditDownloadFormat()
+}
+watch(editDownloadStorageKey, () => {
+  editDownloadFormat.value = 'webp'
+  if (editDownloadFormatReady.value) loadEditDownloadFormat()
+})
+onMounted(() => {
+  loadEditDownloadFormat()
+  editDownloadFormatReady.value = true
+  if (typeof window !== 'undefined') window.addEventListener('storage', onDownloadFormatStorage)
+})
+onBeforeUnmount(() => {
+  if (editDownloadFormatReady.value && typeof window !== 'undefined') window.removeEventListener('storage', onDownloadFormatStorage)
+})
 const selectedIsFavourite = computed(() => favouriteSet.value.has(data.selectedModel))
 const prompt = toRef(data, 'composerPrompt')
 // Client-authored errors keep their message key so a language switch
@@ -810,7 +846,13 @@ async function submit() {
               <UButton v-if="previewOutput" color="neutral" variant="ghost" size="sm" @click="data.editSource = previewOutput">{{ t('generation.editor.useAsInput') }}</UButton>
               <UButton color="neutral" variant="ghost" size="sm" icon="i-lucide-folder" @click="openPicker('source')">{{ t('generation.editor.replace') }}</UButton>
               <UButton v-if="previewImage && !sourceUnavailable" color="neutral" variant="soft" size="sm" icon="i-lucide-scissors" @click="openBackgroundRemoval([previewImage])">{{ t('generation.editor.removeBackground') }}</UButton>
-              <UButton v-if="previewImage" :href="imageDownloadUrl(previewImage)" :download="imageName(previewImage)" external color="neutral" variant="soft" size="sm" icon="i-lucide-download">{{ t('common.actions.download') }}</UButton>
+              <div v-if="previewImage" class="studio-download-group" role="group" :aria-label="t('generation.editor.downloadFormatGroup')">
+                <select :value="editDownloadFormat" class="studio-download-format" :aria-label="t('generation.editor.downloadFormat')" @change="onDownloadFormatChange">
+                  <option value="webp">WebP</option>
+                  <option value="png">PNG</option>
+                </select>
+                <UButton :href="imageDownloadUrl(previewImage, editDownloadFormat)" :download="imageDownloadFilename(imageName(previewImage), editDownloadFormat)" external color="neutral" variant="soft" size="sm" icon="i-lucide-download">{{ t('common.actions.download') }}</UButton>
+              </div>
             </div>
           </div>
           <div class="studio-image-stage" :class="{ 'studio-image-stage--dragging': dragging }">
@@ -978,6 +1020,10 @@ async function submit() {
 .studio-source-title > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-result-label { font-size: 10px; color: #efbb95; background: #463327; border: 1px solid #77503a; border-radius: 4px; padding: 2px 5px; }
 .studio-toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.studio-download-group { display: inline-flex; align-items: center; gap: 4px; }
+.studio-download-format { height: 28px; padding: 0 8px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-text); font-size: 12px; font-weight: 500; cursor: pointer; }
+.studio-download-format:hover { border-color: var(--workspace-accent); }
+.studio-download-format option { background: var(--workspace-bg); color: var(--workspace-text); }
 .studio-toolbar-description { color: #787880; font-size: 12px; margin-top: 5px; }
 .studio-image-stage { flex: 1; min-height: 480px; max-height: calc(100dvh - 279px); padding: 44px; overflow: auto; display: flex; align-items: center; justify-content: center; position: relative; }
 .studio-image-sheet { transform-origin: center; background-color: #28282b; background-image: linear-gradient(45deg, #202022 25%, transparent 25%), linear-gradient(-45deg, #202022 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #202022 75%), linear-gradient(-45deg, transparent 75%, #202022 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; box-shadow: 0 12px 36px #0004; flex-shrink: 0; max-width: 100%; }

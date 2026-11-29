@@ -1,5 +1,6 @@
 import sharp from 'sharp'
 import type {ImageSaveFormat} from '../../schemas/image-generation'
+import type {ImageDownloadFormat} from './imageDeliveryPolicy'
 import {MAX_IMAGE_PIXELS, MAX_STORED_IMAGE_BYTES, detectImageType} from './imageValidation'
 
 export type StoredOutputImage = {
@@ -37,6 +38,29 @@ export async function convertSourceToPng(buffer: Buffer, mimeType: string, optio
     } catch {
         return undefined
     }
+}
+
+/**
+ * Convert one validated stored image to WebP or PNG for on-demand download
+ * without resizing. Preserves alpha transparency and applies EXIF orientation;
+ * returns the original representation untouched when already in the target format.
+ */
+export async function convertImageForDownload(
+    source: {buffer: Buffer; mimeType: string; width: number; height: number},
+    format: ImageDownloadFormat,
+): Promise<{buffer: Buffer; mimeType: string; width: number; height: number}> {
+    const targetMime = format === 'webp' ? 'image/webp' : 'image/png'
+    if (source.mimeType === targetMime) return source
+    const pipeline = sharp(source.buffer, {
+        failOn: 'error',
+        limitInputPixels: MAX_IMAGE_PIXELS,
+        sequentialRead: true,
+    }).rotate()
+    const {data, info} = await (format === 'webp'
+        ? pipeline.webp({quality: WEBP_STORAGE_QUALITY, alphaQuality: 100, effort: 4, smartSubsample: true})
+        : pipeline.png()
+    ).toBuffer({resolveWithObject: true})
+    return {buffer: data, mimeType: targetMime, width: info.width, height: info.height}
 }
 
 /**

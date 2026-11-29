@@ -165,6 +165,8 @@
       "removeMask": "Maszk eltávolítása",
       "cpuModel": "CPU-modell",
       "removalHelp": "$0 szolgáltatói költség. Egyszerre egy feldolgozás fut. A teljes BiRefNet lassabb, és több memóriát igényel.",
+      "resolutionPreset": "Felbontás preset (1K–4K)",
+      "customDimensions": "Egyéni",
       "width": "Szélesség (px)",
       "height": "Magasság (px)",
       "focusPosition": "Fókuszpont",

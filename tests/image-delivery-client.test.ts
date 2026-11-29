@@ -5,7 +5,7 @@ import {compileScript, parse} from '@vue/compiler-sfc'
 import {renderToString} from '@vue/server-renderer'
 import {createSSRApp, h} from 'vue'
 import {transpileModule, ModuleKind, ScriptTarget} from 'typescript'
-import {imageDownloadUrl, imagePreviewUrl} from '../app/utils/imageDelivery.ts'
+import {imageDownloadFilename, imageDownloadUrl, imagePreviewUrl} from '../app/utils/imageDelivery.ts'
 import {i18nTestHelpersUrl} from './i18n-test-helpers.ts'
 
 test('image delivery preserves canonical Unicode encoding and uses bounded previews', () => {
@@ -22,6 +22,18 @@ test('passing an existing preview never turns the download into a reduced image'
   assert.equal(imagePreviewUrl('/api/data/images/result.png?preview=160', 960), '/api/data/images/result.png?preview=960')
   assert.equal(imageDownloadUrl('/api/data/images/result.png?download=1&preview=160#image'), '/api/data/images/result.png?download=1#image')
   assert.equal(imagePreviewUrl('/api/data/images/result.png?download=1', 480), '/api/data/images/result.png?download=1&preview=480')
+})
+
+test('explicit download format appends webp or png cleanly and renames extensions without combining with preview', () => {
+  assert.equal(imageDownloadUrl('/images/users/alice/photo.webp', 'png'), '/api/data/images/users/alice/photo.webp?format=png')
+  assert.equal(imageDownloadUrl('/images/users/alice/photo.png', 'webp'), '/api/data/images/users/alice/photo.png?format=webp')
+  assert.equal(imageDownloadUrl('/api/data/images/result.webp?preview=480#top', 'png'), '/api/data/images/result.webp?format=png#top')
+  assert.equal(imagePreviewUrl('/api/data/images/result.webp?format=png', 480), '/api/data/images/result.webp?preview=480')
+  assert.equal(imageDownloadUrl('javascript:alert(1)', 'png'), '')
+  assert.equal(imageDownloadFilename('dress.webp', 'png'), 'dress.png')
+  assert.equal(imageDownloadFilename('dress.JPG', 'webp'), 'dress.webp')
+  assert.equal(imageDownloadFilename('dress', 'png'), 'dress.png')
+  assert.equal(imageDownloadFilename('dress.webp'), 'dress.webp')
 })
 
 test('local data and object URLs remain unchanged rather than becoming stored-image requests', () => {

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import test from 'node:test'
+import sharp from 'sharp'
 import {assertMethod, createApp, createError, defineEventHandler, toNodeListener} from 'h3'
+import {
+    contentDispositionAttachment,
+    imageDeliveryEtag,
+    imageDownloadFilename,
+} from '../server/utils/imageDeliveryPolicy.ts'
+import {convertImageForDownload} from '../server/utils/generatedImageFormat.ts'
 
 // Exercise the actual serving route over HTTP. Authentication and its actor-bound
 // storage facade are adapters; ACL, pricing and storage behavior have integration
@@ -87,9 +94,10 @@ test('conditional image responses pass validators through current authorization 
     assert.deepEqual(env.order, ['authenticate', 'actor-storage', 'authorize-delivery'])
 }))
 
-test('invalid and duplicate preview queries cannot create arbitrary transforms or reach storage', async () => fixture(async ({env, request}) => {
+test('invalid and duplicate preview or format queries cannot create arbitrary transforms or reach storage', async () => fixture(async ({env, request}) => {
     const queries = ['?preview=0', '?preview=161', '?preview=480.0', '?preview=0480', '?preview=-1', '?preview=',
-        '?preview=160&preview=480', '?preview=480&preview=480', '?preview[]=480', '?width=480', '?preview=480&format=webp']
+        '?preview=160&preview=480', '?preview=480&preview=480', '?preview[]=480', '?width=480',
+        '?preview=480&format=webp', '?preview=480&format=png', '?format=jpeg', '?format=gif', '?format=', '?format=webp&format=png']
     for (const query of queries) {
         const response = await request(query)
         assert.equal(response.status, 400, query)
@@ -100,6 +108,73 @@ test('invalid and duplicate preview queries cannot create arbitrary transforms o
     assert.deepEqual(env.calls, [])
     assert.ok(env.order.every((item: string) => item === 'authenticate'))
 }))
+
+test('explicit webp and png download formats forward the validated format and set safe attachment headers', async () => fixture(async ({env, request}) => {
+    for (const format of ['webp', 'png'] as const) {
+        const mimeType = format === 'webp' ? 'image/webp' : 'image/png'
+        env.calls = []
+        env.result = {etag: `W/"${format}"`, notModified: false, buffer: bytes, mimeType, width: 4, height: 3, downloadName: `product.${format}`}
+        const response = await request(`?format=${format}`)
+        assert.equal(response.status, 200)
+        assert.equal(response.headers.get('content-type'), mimeType)
+        assert.equal(response.headers.get('content-disposition'), `attachment; filename="product.${format}"; filename*=UTF-8''product.${format}`)
+        assert.equal(response.headers.get('cache-control'), 'private, no-cache, must-revalidate')
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes)
+        assert.deepEqual(env.calls, [[source, undefined, undefined, format]])
+    }
+}))
+
+test('download delivery ETags stay distinct across original, previews, and explicit WebP/PNG exports', () => {
+    const row = {
+        id: 'asset-1',
+        url: source,
+        byteSize: 1024,
+        mimeType: 'image/webp',
+        width: 100,
+        height: 200,
+        updatedAt: new Date('2026-10-14T00:00:00.000Z'),
+    } as any
+    const tags = new Set([
+        imageDeliveryEtag(actor, row),
+        imageDeliveryEtag(actor, row, 480),
+        imageDeliveryEtag(actor, row, undefined, 'webp'),
+        imageDeliveryEtag(actor, row, undefined, 'png'),
+    ])
+    assert.equal(tags.size, 4)
+    assert.equal(imageDownloadFilename('ruha.webp', 'png'), 'ruha.png')
+    assert.equal(imageDownloadFilename('ruha.JPG', 'webp'), 'ruha.webp')
+    assert.equal(imageDownloadFilename('bad"\r\nname.png', 'webp'), 'bad___name.webp')
+    assert.equal(contentDispositionAttachment('Café "1".png'), 'attachment; filename="Caf_ _1_.png"; filename*=UTF-8\'\'Caf%C3%A9%20_1_.png')
+})
+
+test('on-demand WebP and PNG download conversion preserves full dimensions, alpha, and same-format bytes', async () => {
+    const pngBuffer = await sharp({
+        create: {width: 48, height: 84, channels: 4, background: {r: 232, g: 162, b: 113, alpha: 0.5}},
+    }).png().toBuffer()
+    const pngSource = {buffer: pngBuffer, mimeType: 'image/png', width: 48, height: 84}
+
+    const samePng = await convertImageForDownload(pngSource, 'png')
+    assert.strictEqual(samePng, pngSource, 'matching PNG format skips re-encoding')
+
+    const asWebp = await convertImageForDownload(pngSource, 'webp')
+    assert.equal(asWebp.mimeType, 'image/webp')
+    assert.equal(asWebp.width, 48)
+    assert.equal(asWebp.height, 84)
+    const webpMeta = await sharp(asWebp.buffer).metadata()
+    assert.equal(webpMeta.format, 'webp')
+    assert.equal(webpMeta.hasAlpha, true)
+
+    const sameWebp = await convertImageForDownload(asWebp, 'webp')
+    assert.strictEqual(sameWebp, asWebp, 'matching WebP format skips re-encoding')
+
+    const backToPng = await convertImageForDownload(asWebp, 'png')
+    assert.equal(backToPng.mimeType, 'image/png')
+    assert.equal(backToPng.width, 48)
+    assert.equal(backToPng.height, 84)
+    const pngMeta = await sharp(backToPng.buffer).metadata()
+    assert.equal(pngMeta.format, 'png')
+    assert.equal(pngMeta.hasAlpha, true)
+})
 
 test('known browser validators never turn unauthenticated, revoked, or unpriced requests into cached image responses', async () => fixture(async ({env, request}) => {
     for (const statusCode of [401, 404, 425]) {

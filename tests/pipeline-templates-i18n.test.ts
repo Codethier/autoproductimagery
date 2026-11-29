@@ -42,7 +42,12 @@ test("the template utility's English fallback copy matches en/pipelines.json and
     assert.equal(pipelineNodeLabel(type), PIPELINE_NODE_LABELS[type], type);
 });
 
-test("templates localize their picker text and editable node labels but keep model prompts in English", () => {
+test("only the blank starter template remains and localizes its copy cleanly", () => {
+  assert.deepEqual(
+    PIPELINE_TEMPLATES.map((template) => template.id),
+    ["blank"],
+    "default example templates must stay removed while the blank starter remains",
+  );
   for (const template of PIPELINE_TEMPLATES) {
     const english = template.definition(),
       englishT = template.definition(en),
@@ -57,21 +62,17 @@ test("templates localize their picker text and editable node labels but keep mod
     assert.deepEqual(hungarian.edges, english.edges);
     assert.notEqual(pipelineTemplateText(template, hu).name, pipelineTemplateText(template).name);
   }
-  const onModel = PIPELINE_TEMPLATES.find((value) => value.id === "on-model")!;
-  assert.deepEqual(pipelineTemplateText(onModel), {
-    name: "On-model collection",
-    description: "Combine your product pictures with a reusable person reference.",
+  const blank = PIPELINE_TEMPLATES[0]!;
+  assert.deepEqual(pipelineTemplateText(blank), {
+    name: "Start from scratch",
+    description: "Connect inputs, tools and outputs into your own workflow.",
   });
-  assert.equal(pipelineTemplateText(onModel, hu).name, "Modellen viselt kollekció");
-  const labels = Object.fromEntries(onModel.definition(hu).nodes.map((node) => [node.id, node.label]));
+  assert.equal(pipelineTemplateText(blank, hu).name, "Kezdés a nulláról");
+  const labels = Object.fromEntries(blank.definition(hu).nodes.map((node) => [node.id, node.label]));
   assert.deepEqual(labels, {
-    product: "Termékkép",
-    person: "Személyreferencia",
-    generate: "Képgenerálás",
+    product: "Képbemenet",
     output: "Munkafolyamat kimenete",
   });
-  const generate = onModel.definition(hu).nodes.find((node) => node.type === "generate-image")!;
-  assert.match(generate.config.prompt, /^Photograph the adult person/);
 });
 
 test("node summaries translate with t and keep English without one", () => {
@@ -98,7 +99,7 @@ test("the Pipelines workspace renders template, library and run copy through the
     assert.ok(hasMessage(key, "en"), `${key} missing from en`);
     assert.ok(hasMessage(key, "hu"), `${key} missing from hu`);
   }
-  assert.match(source, /t\(template\.nameKey\)/);
+  assert.doesNotMatch(source, /pipeline-template-section/);
   assert.match(source, /template\.definition\(translate\)/);
   assert.match(source, /watch\(locale,/);
   // Previously hard-coded English copy now lives only in the message files.

@@ -1,21 +1,14 @@
 <script setup lang="ts">
-import {
-  isValidGptImage2Size,
-  type OpenAiGptImage25Settings,
-} from '~~/schemas/image-generation'
+import OpenAiCustomSizeControl from './OpenAiCustomSizeControl.vue'
+import type { OpenAiGptImage25Settings } from '~~/schemas/image-generation'
 
 const settings = defineModel<OpenAiGptImage25Settings>({required: true})
 const {t} = useI18n()
-const sizeValue = computed({
-  get: () => settings.value.size ?? '',
-  set: (value: string) => { settings.value.size = value.trim() || undefined },
-})
 const userValue = computed({
   get: () => settings.value.user ?? '',
-  set: (value: string) => { settings.value.user = value.trim() || undefined },
+  set: (value: string) => { settings.value = { ...settings.value, user: value.trim() || undefined } },
 })
 const compressionDisabled = computed(() => settings.value.outputFormat === 'png')
-const sizeError = computed(() => sizeValue.value && !isValidGptImage2Size(sizeValue.value))
 
 watch(() => settings.value.outputFormat, (format) => {
   if (format === 'png') settings.value.outputCompression = undefined
@@ -28,20 +21,24 @@ watch(() => settings.value.background, (background) => {
   }
 }, {flush: 'sync'})
 
+function setSize(value: string | undefined) {
+  settings.value = { ...settings.value, size: value }
+}
+
 function setCompression(event: Event) {
   const raw = (event.target as HTMLInputElement).value
-  settings.value.outputCompression = raw === '' ? undefined : Number(raw)
+  settings.value = { ...settings.value, outputCompression: raw === '' ? undefined : Number(raw) }
 }
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <label class="text-sm font-medium">{{ t('models.settings.openai.customSize') }}
-        <input v-model="sizeValue" class="setting-input" :placeholder="t('models.settings.openai.sizePlaceholder')">
-        <span class="setting-help">{{ t('models.settings.openai.sizeHelp') }}</span>
-        <span v-if="sizeError" class="setting-error">{{ t('models.settings.openai.sizeError', {model: 'GPT Image 2.5'}) }}</span>
-      </label>
+      <OpenAiCustomSizeControl
+        :model-value="settings.size"
+        model-label="GPT Image 2.5"
+        @update:model-value="setSize"
+      />
       <label class="text-sm font-medium">{{ t('models.settings.openai.quality') }}
         <select v-model="settings.quality" class="setting-input">
           <option value="auto">{{ t('models.settings.options.auto') }}</option><option value="low">{{ t('models.settings.options.low') }}</option><option value="medium">{{ t('models.settings.options.medium') }}</option><option value="high">{{ t('models.settings.options.high') }}</option><option value="xhigh">{{ t('models.settings.options.xhigh') }}</option><option value="max">{{ t('models.settings.options.max') }}</option>

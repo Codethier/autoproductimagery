@@ -42,6 +42,8 @@
       "useAsInput": "Használat bemenetként",
       "replace": "Csere",
       "removeBackground": "Háttér eltávolítása",
+      "downloadFormatGroup": "Letöltési formátum és letöltés",
+      "downloadFormat": "Letöltési formátum",
       "generatedResult": "Generált eredmény",
       "imageBeingEdited": "Szerkesztés alatt álló kép",
       "creating": "A kép készül…",

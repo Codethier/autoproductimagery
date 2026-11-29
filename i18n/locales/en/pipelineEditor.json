@@ -165,6 +165,8 @@
       "removeMask": "Remove mask",
       "cpuModel": "CPU model",
       "removalHelp": "$0 provider charge. One inference runs at a time. Full BiRefNet takes longer and needs more memory.",
+      "resolutionPreset": "Resolution preset (1K–4K)",
+      "customDimensions": "Custom",
       "width": "Width (px)",
       "height": "Height (px)",
       "focusPosition": "Focus position",

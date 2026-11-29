@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import GeminiCommonSettings from './GeminiCommonSettings.vue'
+import ResolutionTierSlider from './ResolutionTierSlider.vue'
 import {
   GEMINI_ALL_ASPECT_RATIOS,
   type Gemini31FlashImageSettings,
@@ -8,17 +9,24 @@ import {
 const settings = defineModel<Gemini31FlashImageSettings>({required: true})
 const imageSizes = ['512', '1K', '2K', '4K'] as const
 const {t} = useI18n()
+
+function setImageSize(value: string) {
+  if ((imageSizes as readonly string[]).includes(value)) {
+    settings.value = { ...settings.value, imageSize: value as Gemini31FlashImageSettings['imageSize'] }
+  }
+}
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <label class="text-sm font-medium">{{ t('models.settings.gemini.imageSize') }}
-        <select v-model="settings.imageSize" class="setting-input">
-          <option v-for="size in imageSizes" :key="size" :value="size">{{ size }}</option>
-        </select>
-        <span class="setting-help">{{ t('models.settings.gemini.imageSizeHelp31') }}</span>
-      </label>
+      <ResolutionTierSlider
+        :model-value="settings.imageSize"
+        :options="imageSizes"
+        :label="t('models.settings.gemini.imageSize')"
+        :help="t('models.settings.gemini.imageSizeHelp31')"
+        @update:model-value="setImageSize"
+      />
       <label class="text-sm font-medium">{{ t('models.settings.gemini.thinkingLevel') }}
         <select v-model="settings.thinkingLevel" class="setting-input">
           <option value="minimal">{{ t('models.settings.options.minimal') }}</option>

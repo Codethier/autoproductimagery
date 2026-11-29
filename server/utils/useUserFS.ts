@@ -9,7 +9,17 @@ import type {BufferedUploadFile} from './uploadPolicy'
 import type {AssetFile} from '../../schemas/image-storage'
 import sharp from 'sharp'
 import {createImageDeliveryCache, type ImageRepresentation} from './imageDeliveryCache'
-import {imageDeliveryEtag, imageDeliveryRevision, matchesImageEtag, IMAGE_PREVIEW_SIZES, type ImagePreviewSize} from './imageDeliveryPolicy'
+import {
+    imageDeliveryEtag,
+    imageDeliveryRevision,
+    imageDownloadFilename,
+    matchesImageEtag,
+    IMAGE_DOWNLOAD_FORMATS,
+    IMAGE_PREVIEW_SIZES,
+    type ImageDownloadFormat,
+    type ImagePreviewSize,
+} from './imageDeliveryPolicy'
+import {convertImageForDownload} from './generatedImageFormat'
 import {MAX_IMAGE_PIXELS} from './imageValidation'
 import {and, asc, eq, inArray, isNull, sql} from 'drizzle-orm'
 import {assets, assetShares, users} from '../db/schema'
@@ -69,28 +79,57 @@ export async function useUserFS(actor: AssetActor, storage?: RawStorage, databas
         if (row.kind !== 'file') throw createError({statusCode: 404, statusMessage: 'Image not found'})
         return raw.getImageFile(row.url)
     }
-    async function getImageForDelivery(url: string, preview?: ImagePreviewSize, ifNoneMatch?: string) {
+    async function getImageForDelivery(
+        url: string,
+        preview?: ImagePreviewSize,
+        ifNoneMatch?: string,
+        format?: ImageDownloadFormat,
+    ) {
+        if (preview !== undefined && format !== undefined) {
+            throw createError({statusCode: 400, statusMessage: 'Preview size and download format cannot be combined'})
+        }
         if (preview !== undefined && !IMAGE_PREVIEW_SIZES.includes(preview)) {
             throw createError({statusCode: 400, statusMessage: 'Invalid image preview size'})
+        }
+        if (format !== undefined && !IMAGE_DOWNLOAD_FORMATS.includes(format)) {
+            throw createError({statusCode: 400, statusMessage: 'Invalid image download format'})
         }
         // Fresh registry access on EVERY delivery, before either a 304 or an in-memory hit.
         // A cached buffer never authorizes a revoked share, deleted asset or unpaid output.
         const {row} = await createAssetRepository(actor, database).requireAsset(url)
         if (row.kind !== 'file') throw createError({statusCode: 404, statusMessage: 'Image not found'})
-        const etag = imageDeliveryEtag(actor, row, preview)
+        const etag = imageDeliveryEtag(actor, row, preview, format)
         if (matchesImageEtag(ifNoneMatch, etag)) return {etag, notModified: true as const}
         const cache = deliveryCache(raw)
         // Fetch and fully validate once per cache admission; rejected/corrupt images are never cached.
         const original = () => cache.original.get(imageDeliveryRevision(row), () => raw.getImageFile(row.url))
-        const image: ImageRepresentation = preview === undefined ? await original()
-            : await cache.preview.get(imageDeliveryRevision(row, preview), async () => {
+        let image: ImageRepresentation
+        if (preview !== undefined) {
+            image = await cache.preview.get(imageDeliveryRevision(row, preview), async () => {
                 const source = await original()
                 const {data, info} = await sharp(source.buffer, {failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS, sequentialRead: true})
                     .rotate().resize(preview, preview, {fit: 'inside', withoutEnlargement: true})
                     .webp({quality: 82, effort: 3}).toBuffer({resolveWithObject: true})
                 return {buffer: data, mimeType: 'image/webp', width: info.width, height: info.height}
             })
-        return {...image, etag, notModified: false as const}
+        } else if (format !== undefined) {
+            const targetMime = format === 'webp' ? 'image/webp' : 'image/png'
+            if (row.mimeType === targetMime) {
+                image = await original()
+            } else {
+                image = await cache.preview.get(imageDeliveryRevision(row, undefined, format), async () => {
+                    return convertImageForDownload(await original(), format)
+                })
+            }
+        } else {
+            image = await original()
+        }
+        return {
+            ...image,
+            etag,
+            notModified: false as const,
+            ...(format ? {downloadName: imageDownloadFilename(row.name, format)} : {}),
+        }
     }
     async function saveUpload(path: string, file: BufferedUploadFile) {
         const target = await writeTarget(path)
